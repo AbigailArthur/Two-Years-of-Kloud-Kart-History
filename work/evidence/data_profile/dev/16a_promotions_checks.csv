@@ -1,0 +1,2 @@
+promotions,distinct_codes,first_start,last_end,durations_hours,discount_pcts,categories_not_in_catalogue,hero_products_not_in_catalogue
+74,74,2024-10-07 20:00:00,2026-09-20 14:00:00,"[2, 24]","[10, 15, 20, 25, 30, 40]",[ALL],0

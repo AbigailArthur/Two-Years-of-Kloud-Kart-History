@@ -180,3 +180,53 @@ def read_promotions(spark: SparkSession, dataset_dir: Path) -> DataFrame:
 def read_corrections(spark: SparkSession, dataset_dir: Path) -> DataFrame:
     return _read_csv(spark, dataset_dir / CORRECTIONS_FILE, schemas.CORRECTIONS_SCHEMA,
                      dateFormat=schemas.CORRECTIONS_DATE_FORMAT)
+
+
+# ---------------------------------------------------------------------------
+# All files of one source, aligned to one set of columns. Values are kept as
+# exported: this is the raw view the profiling and cleaning steps start from.
+# The only change is the type of the old storefront's event_ts: it has no time
+# zone, and is read as UTC (Ghana keeps GMT all year, see settings.py).
+# ---------------------------------------------------------------------------
+
+def _arrival_partition() -> F.Column:
+    """The folder a file arrived in, e.g. 'ingest_date=2025-07-14' or 'year=2025/month=07'."""
+    return F.regexp_extract("source_file", r"/clickstream/(.+)/[^/]+$", 1)
+
+
+def read_events(spark: SparkSession, contract: ContractResult) -> DataFrame:
+    """Every clickstream row from both storefronts, with lineage columns."""
+    legacy = read_layout(spark, schemas.CLICKSTREAM_LEGACY,
+                         contract.files_by_layout[schemas.CLICKSTREAM_LEGACY.name])
+    platform = read_layout(spark, schemas.CLICKSTREAM_PLATFORM,
+                           contract.files_by_layout[schemas.CLICKSTREAM_PLATFORM.name])
+    legacy = (legacy
+              .withColumn("event_ts", F.col("event_ts").cast("timestamp"))
+              .withColumn("price_pesewas", F.lit(None).cast("long"))
+              .withColumn("app_version", F.lit(None).cast("string")))
+    platform = platform.withColumn("price_ghs", F.lit(None).cast("double"))
+    columns = ["event_id", "session_id", "customer_id", "product_id", "event_type",
+               "event_ts", "price_ghs", "price_pesewas", "device", "city", "referrer",
+               "order_id", "app_version", "source_file", "source_layout"]
+    return (legacy.select(columns).unionByName(platform.select(columns))
+            .withColumn("arrival_partition", _arrival_partition()))
+
+
+def read_order_lines(spark: SparkSession, contract: ContractResult) -> DataFrame:
+    """Every order line from every monthly export, with lineage columns.
+
+    customer_id is kept as text, the wider of the two exported types
+    (old exports: 12345; new exports: "C0012345").
+    """
+    frames = []
+    for layout in (schemas.ORDERS_LEGACY, schemas.ORDERS_PLATFORM):
+        files = contract.files_by_layout[layout.name]
+        if files:
+            frames.append(read_layout(spark, layout, files)
+                          .withColumn("customer_id", F.col("customer_id").cast("string")))
+    lines = frames[0]
+    for frame in frames[1:]:
+        lines = lines.unionByName(frame)
+    return lines.withColumn(
+        "export_date",
+        F.to_date(F.regexp_extract("source_file", r"export_date=(\d{4}-\d{2}-\d{2})", 1)))

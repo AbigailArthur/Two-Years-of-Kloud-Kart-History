@@ -1,0 +1,2 @@
+rows,distinct_order_lines,distinct_rows,keys_listed_twice,keys_with_conflicting_amounts
+35,33,33,2,0

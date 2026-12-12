@@ -1,0 +1,11 @@
+source_layout,event_type,rows,null_event_id,null_session_id,null_customer_id,null_product_id,null_event_type,null_event_ts,null_price_ghs,null_price_pesewas,null_device,null_city,null_referrer,null_order_id,null_app_version
+clickstream_legacy,cart_add,72714,0,0,15674,0,0,0,0,72714,0,0,0,72714,72714
+clickstream_legacy,page_view,534569,0,0,178835,0,0,0,0,534569,0,0,0,534569,534569
+clickstream_legacy,purchase,33537,0,0,0,0,0,0,0,33537,0,0,0,0,33537
+clickstream_legacy,search,44708,0,0,18027,44708,0,0,44708,44708,0,0,0,44708,44708
+clickstream_legacy,wishlist,27993,0,0,11172,0,0,0,0,27993,0,0,0,27993,27993
+clickstream_platform,add_to_cart,148089,0,0,0,0,0,0,148089,0,0,0,0,148089,72593
+clickstream_platform,purchase,68589,0,0,0,0,0,0,68589,0,0,0,0,0,39110
+clickstream_platform,search,90811,0,0,0,90811,0,0,90811,90811,0,0,0,90811,38376
+clickstream_platform,view,1086982,0,0,0,0,0,0,1086982,0,0,0,0,1086982,484976
+clickstream_platform,wishlist,57081,0,0,0,0,0,0,57081,0,0,0,0,57081,24372

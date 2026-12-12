@@ -40,7 +40,9 @@ def build_session(app_name: str, extra_conf: dict[str, str] | None = None) -> Sp
                .config("spark.sql.session.timeZone", SESSION_TIME_ZONE)
                # The console progress bar floods job logs; the Spark UI and the
                # history server keep the same information.
-               .config("spark.ui.showConsoleProgress", "false"))
+               .config("spark.ui.showConsoleProgress", "false")
+               # Applied as the session starts, so most start-up lines are quiet too.
+               .config("spark.log.level", LOG_LEVEL))
     for key, value in (extra_conf or {}).items():
         builder = builder.config(key, value)
     spark = builder.getOrCreate()

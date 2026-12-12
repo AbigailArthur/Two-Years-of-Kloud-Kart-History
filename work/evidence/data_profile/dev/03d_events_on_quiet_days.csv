@@ -1,0 +1,2 @@
+event_date,source_layout,rows,sessions,rows_in_sessions_buying_next_day,rows_in_sessions_without_purchase,earliest,latest,median_rows_per_day
+2026-10-01,clickstream_platform,46,1,0,46,2026-10-01 00:00:18,2026-10-01 00:34:56,2806
