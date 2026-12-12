@@ -1,0 +1,4 @@
+reading 9,198 files from /home/jovyan/data/scale_0.01/clickstream
+reading 25 files from /home/jovyan/data/scale_0.01/orders
+loaded 1,074,825 events and 53,288 order lines in 31s
+wrote 74 promotions to /home/jovyan/work/evidence/pandas_baseline/scale_0.01_report.csv in 32s

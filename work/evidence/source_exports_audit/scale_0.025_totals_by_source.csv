@@ -1,0 +1,7 @@
+source,folder_layout,partitions,first_partition,last_partition,files,bytes,rows,avg_file_kb,distinct_column_layouts
+clickstream,ingest_date,447,ingest_date=2025-07-14,ingest_date=2026-10-03,9188,72326136,1818096,7.7,1
+clickstream,year,10,year=2024/month=10,year=2025/month=07,10,20351227,883284,1987.4,1
+finance_corrections,(none),1,,,1,3295,45,3.2,1
+orders,export_date,25,export_date=2024-11-02,export_date=2026-10-02,25,2719163,133211,106.2,2
+products,(none),1,,,1,31973,1200,31.2,1
+promotions,(none),1,,,1,6585,74,6.4,1

@@ -1,0 +1,11 @@
+run_at_utc,dataset,dataset_mib,exit_code,outcome,seconds,peak_memory_mib,memory_limit_mib,oom_kills,last_output_line
+2026-12-12T16:41:07Z,dev,113,0,completed,36.0,1477.2,2048.0,0,"wrote 74 promotions to /home/jovyan/work/evidence/pandas_baseline/dev_report.csv in 35s"
+2026-12-12T16:52:25Z,dev,113,0,completed,33.2,1483.7,2048.0,0,"wrote 74 promotions to /home/jovyan/work/evidence/pandas_baseline/dev_report.csv in 32s"
+2026-12-12T16:54:38Z,history,2078,137,killed: out of memory,22.1,2048.0,2048.0,1,"reading 9,229 files from /home/jovyan/data/history/clickstream"
+2026-12-12T16:56:33Z,history,2078,137,killed: out of memory,33.9,2048.0,2048.0,1,"reading 9,229 files from /home/jovyan/data/history/clickstream"
+2026-12-12T17:01:20Z,scale_0.005,50,0,completed,28.3,553.7,2048.0,0,"wrote 74 promotions to /home/jovyan/work/evidence/pandas_baseline/scale_0.005_report.csv in 28s"
+2026-12-12T17:01:54Z,scale_0.01,87,0,completed,32.8,818.9,2048.0,0,"wrote 74 promotions to /home/jovyan/work/evidence/pandas_baseline/scale_0.01_report.csv in 32s"
+2026-12-12T17:02:37Z,scale_0.025,123,0,completed,42.2,1745.6,2048.0,0,"wrote 74 promotions to /home/jovyan/work/evidence/pandas_baseline/scale_0.025_report.csv in 41s"
+2026-12-12T17:03:22Z,scale_0.03,132,137,killed: out of memory,43.2,2048.0,2048.0,1,"reading 9,199 files from /home/jovyan/data/scale_0.03/clickstream"
+2026-12-12T17:04:11Z,scale_0.04,151,137,killed: out of memory,47.2,2048.0,2048.0,1,"reading 9,198 files from /home/jovyan/data/scale_0.04/clickstream"
+2026-12-12T17:04:59Z,scale_0.05,170,137,killed: out of memory,46.4,2048.0,2048.0,1,"reading 9,199 files from /home/jovyan/data/scale_0.05/clickstream"

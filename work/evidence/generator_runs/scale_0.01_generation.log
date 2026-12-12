@@ -1,0 +1,27 @@
+Kloud Kart history export v2026.09  cohort='cohort_1'  scale=0.01
+  2024-10-01  events so far          993  files      0       0s
+  2024-11-01  events so far       33,008  files      2       0s
+  2024-12-01  events so far       68,322  files      4       1s
+  2025-01-01  events so far      116,797  files      6       1s
+  2025-02-01  events so far      149,736  files      8       1s
+  2025-03-01  events so far      184,025  files     10       1s
+  2025-04-01  events so far      221,290  files     12       2s
+  2025-05-01  events so far      259,565  files     14       2s
+  2025-06-01  events so far      300,127  files     16       2s
+  2025-07-01  events so far      340,286  files     18       2s
+  2025-08-01  events so far      379,059  files  1,748       4s
+  2025-09-01  events so far      421,288  files  4,725       6s
+  2025-10-01  events so far      463,642  files  7,606       8s
+  2025-11-01  events so far      510,095  files  8,873      10s
+  2025-12-01  events so far      556,075  files  8,904      10s
+  2026-01-01  events so far      622,548  files  8,937      10s
+  2026-02-01  events so far      666,412  files  8,969      11s
+  2026-03-01  events so far      710,632  files  8,999      11s
+  2026-04-01  events so far      758,498  files  9,031      11s
+  2026-05-01  events so far      806,378  files  9,062      12s
+  2026-06-01  events so far      857,960  files  9,094      12s
+  2026-07-01  events so far      908,702  files  9,125      12s
+  2026-08-01  events so far      962,863  files  9,157      13s
+  2026-09-01  events so far    1,018,048  files  9,189      13s
+  2026-09-30  events so far    1,070,707  files  9,219      14s
+done in 14s: 9,224 Parquet files, 0.06 GB under /tmp/regen_0.01

@@ -1,0 +1,133 @@
+# Runtime report: Kloud Kart promotion history
+
+Every figure in this report comes from a run inside the provided containers
+with their pinned limits. Each section names the evidence file its numbers come
+from, so a reviewer can check them without rerunning anything.
+
+## Measurement template
+
+No shared measurement template was supplied with the lab resources, so every
+section of this report uses the same headings:
+
+| Heading | What it records |
+|---|---|
+| Question | What the measurement is meant to settle |
+| Setup | Machine, container limits, dataset, software |
+| Method | Exactly what was run, and how it was measured |
+| Results | The measured numbers, with their evidence file |
+| Why | The cause, backed by evidence rather than assertion |
+| What it means | The consequence for Nana, Adwoa or the pipeline |
+| Caveats | What the measurement does not show |
+
+## 1. The Pandas baseline on the analyst's laptop
+
+### Question
+
+Where and why does Adwoa's report script (`analyst_promo_report.py`) fail,
+what is its peak memory, and what is the largest volume it survives?
+
+### Setup
+
+| Item | Value |
+|---|---|
+| Host | Docker Desktop on Windows (WSL 2), 15.3 GiB and 8 CPUs available to Docker |
+| "Laptop" container | Compose service `pandas`: 2 GiB memory, no swap, 2 CPUs |
+| Image | `quay.io/jupyter/pyspark-notebook:2026-07-13` (Python 3.13.14) |
+| Script under test | `analyst_promo_report.py`, unmodified, mounted read-only |
+| Datasets | Cohort `cohort_1` at scales 0.005, 0.01, 0.02 (`dev`), 0.025, 0.03, 0.04, 0.05 and 1.0 (`history`) |
+
+Row counts for each dataset come from `evidence/source_exports_audit/<dataset>_totals_by_source.csv`.
+
+### Method
+
+Each dataset was run once in a fresh container with
+`benchmarks/pandas_baseline_probe.sh`. `dev` and `history` were run twice to
+check repeatability. The wrapper overrides only the container's start command
+so that it can measure the run; the memory and CPU limits and the read-only
+mounts are those of the Compose service. It records:
+
+- the exit code (137 means the kernel killed the process);
+- the container's peak memory from the kernel counter `memory.peak`;
+- the kernel's `oom_kill` count from `memory.events`;
+- memory use once per second (`<dataset>_memory_timeline.csv`);
+- the last line the script printed before it ended.
+
+Command, from the repository root in PowerShell:
+
+```powershell
+docker compose --profile baseline run --rm --entrypoint bash pandas /home/jovyan/work/benchmarks/pandas_baseline_probe.sh <dataset>
+```
+
+### Results
+
+Source: `evidence/pandas_baseline/runs.csv`.
+
+| Dataset | Share of history | Event rows | Order lines | Outcome | Time (s) | Peak memory (MiB) |
+|---|---:|---:|---:|---|---:|---:|
+| scale_0.005 | 0.5% | 538,132 | 26,569 | completed | 28.3 | 553.7 |
+| scale_0.01 | 1% | 1,074,825 | 53,288 | completed | 32.8 | 818.9 |
+| dev | 2% | 2,165,073 | 106,023 | completed (2 of 2 runs) | 33.2 to 36.0 | 1,477.2 to 1,483.7 |
+| **scale_0.025** | **2.5%** | **2,701,380** | **133,211** | **completed: largest that survives** | **42.2** | **1,745.6** |
+| scale_0.03 | 3% | 3,236,230 | 159,680 | killed: out of memory | 43.2 | 2,048.0 (limit) |
+| scale_0.04 | 4% | 4,318,092 | 212,713 | killed: out of memory | 47.2 | 2,048.0 (limit) |
+| scale_0.05 | 5% | 5,396,923 | 265,662 | killed: out of memory | 46.4 | 2,048.0 (limit) |
+| history | 100% | 107,923,388 | 5,310,290 | killed: out of memory (2 of 2 runs) | 22.1 to 33.9 | 2,048.0 (limit) |
+
+Every killed run ended with exit code 137 and `oom_kill = 1`. Every killed run
+printed the same last line, `reading N files from .../clickstream`: none of
+them reached the order files or started a calculation.
+
+**The largest volume the script survives is 2.5% of the history** (2.70 million
+event rows, about 18 days at average daily volume), peaking at 85% of the 2 GiB limit. It fails
+from 3% upward.
+
+**The results repeat.** The two `dev` runs peaked within 0.4% of each other,
+and both full-history runs were killed at the same step.
+
+### Why
+
+1. **It fails while loading, before any analysis.** The script reads every
+   Parquet file into its own DataFrame, keeps them all in a list, and only
+   then joins them into one table (`load_folder`, lines 28-32). Every failed
+   run died inside this step, as its last printed line shows.
+2. **Memory grows in a straight line with the data, about 31 times its size
+   on disk.** A least-squares line through the four fully completed datasets
+   (the two `dev` runs averaged) gives:
+
+   | Input: event rows | Input: peak memory (MiB) |
+   |---:|---:|
+   | 538,132 | 553.7 |
+   | 1,074,825 | 818.9 |
+   | 2,165,073 | 1,480.5 |
+   | 2,701,380 | 1,745.6 |
+
+   Result: peak memory = **238.8 MiB fixed + 589.6 bytes per event row**,
+   R² = 0.998. On disk the full history holds about 19 bytes per row
+   (2,078 MiB for 113.2 million rows), so loading expands the data about 31
+   times. The line predicts 2,059 MiB at scale 0.03, just over the 2,048 MiB
+   limit, and scale 0.03 is the first that was killed.
+3. **The small files cost time on their own.** Even the 0.5% copy, with half a
+   million rows, takes 28 seconds, because the script opens about 9,200 files
+   one by one. That cost does not shrink with the data.
+
+### What it means
+
+- The laptop cannot run this report on more than about 18 days of history
+  at average daily volume, however long it is given.
+- Extrapolating the fitted line (an estimate, not a measurement), the script
+  as written would need about **59.5 GiB** of memory for today's two-year
+  history and about **178 GiB** at triple the volume. A bigger laptop does not
+  fix a design that loads everything into memory at once.
+- That does not by itself prove a cluster is needed. The fair comparison is a
+  single-machine tool that processes data without holding it all in memory,
+  tested in section 5.
+
+### Caveats
+
+- Projections beyond 2.5% assume memory keeps growing in a straight line. The
+  four completed runs fit a line closely, but no run above 2.5% completed, so
+  the line could not be checked there.
+- The script was also not checked for correct answers here. A completed run is
+  not a correct report; its logic is reviewed in `data_findings.md`.
+- Peak memory is for the whole container, which includes the small measuring
+  loop (a shell and `awk` once per second, a few MiB).
