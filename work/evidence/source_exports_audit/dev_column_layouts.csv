@@ -1,4 +1,4 @@
-source,schema_id,files,rows,first_partition,last_partition,signature
+source,column_layout_id,files,rows,first_partition,last_partition,columns
 clickstream,dc50938e,9188,1451552,ingest_date=2025-07-14,ingest_date=2026-10-03,"event_id:string; session_id:string; customer_id:int64; product_id:int32; event_type:string; event_ts:timestamp[us, tz=UTC]; price_pesewas:int64; device:string; city:string; referrer:string; order_id:string; app_version:string"
 clickstream,403d7b49,10,713521,year=2024/month=10,year=2025/month=07,event_id:string; session_id:string; customer_id:int64; product_id:int32; event_type:string; event_ts:timestamp[us]; price_ghs:double; device:string; city:string; referrer:string; order_id:string
 finance_corrections,4e55bb84,1,35,,,order_id:csv; line_no:csv; correct_discount_ghs:csv; reason:csv; raised_on:csv

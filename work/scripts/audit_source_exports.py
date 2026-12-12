@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""Inventory the raw Kloud Kart exports: files, bytes, rows and schema.
+"""Audit the source exports Kloud Kart supplied: files, bytes, rows and columns.
 
 Reads only Parquet footers (metadata) and CSV lines. Nothing is opened for
-writing, so the raw exports stay untouched evidence. The counts written here
-are the "source" side of the reconciliation: every curated or quarantined
-row must trace back to a row counted here.
+writing, so the source exports stay untouched evidence. The counts written
+here are the "source" side of the reconciliation: every curated or
+quarantined row must trace back to a row counted here.
 
-Outputs, in --out, all prefixed with --name:
-    <name>_files.csv    one row per file
-    <name>_schemas.csv  one row per distinct schema per source
-    <name>_summary.csv  one row per source and folder layout
+Outputs, in --out, all prefixed with --name (dev or history):
+    <name>_rows_per_file.csv     one row per file: size, rows, column layout id
+    <name>_column_layouts.csv    each distinct set of columns, where it is used
+    <name>_totals_by_source.csv  totals per source and folder layout; the
+                                 starting count for reconciliation
 
 Usage, inside the spark container:
-    python /home/jovyan/work/scripts/raw_inventory.py \
+    python /home/jovyan/work/scripts/audit_source_exports.py \
         --data /home/jovyan/data/dev --name dev \
-        --out /home/jovyan/work/evidence/raw_inventory
+        --out /home/jovyan/work/evidence/source_exports_audit
 """
 
 from __future__ import annotations
@@ -39,14 +40,14 @@ CSV_SOURCES = {
 }
 
 
-def schema_signature(schema) -> str:
+def describe_columns(schema) -> str:
     """Column names and types in file order, e.g. 'event_id:string; ...'."""
     return "; ".join(f"{field.name}:{field.type}" for field in schema)
 
 
-def short_hash(text: str) -> str:
-    """Stable 8-character id for a schema signature."""
-    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:8]
+def layout_id(columns: str) -> str:
+    """Stable 8-character id for a column layout (names and types)."""
+    return hashlib.sha1(columns.encode("utf-8")).hexdigest()[:8]
 
 
 def folder_layout(partition: str) -> str:
@@ -54,39 +55,39 @@ def folder_layout(partition: str) -> str:
     return partition.split("=", 1)[0] if "=" in partition else "(none)"
 
 
-def inventory_parquet(path: Path, source: str, partition: str) -> dict:
+def audit_parquet_file(path: Path, source: str, partition: str) -> dict:
     with pq.ParquetFile(path) as parquet_file:
         meta = parquet_file.metadata
-        signature = schema_signature(parquet_file.schema_arrow)
+        columns = describe_columns(parquet_file.schema_arrow)
     return {
         "source": source,
-        "layout": folder_layout(partition),
+        "folder_layout": folder_layout(partition),
         "partition": partition,
         "file_name": path.name,
         "bytes": path.stat().st_size,
         "rows": meta.num_rows,
         "row_groups": meta.num_row_groups,
-        "schema_id": short_hash(signature),
-        "signature": signature,
+        "column_layout_id": layout_id(columns),
+        "columns": columns,
     }
 
 
-def inventory_csv(path: Path, source: str) -> dict:
+def audit_csv_file(path: Path, source: str) -> dict:
     with path.open("r", encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle)
         header = next(reader)
         rows = sum(1 for _ in reader)
-    signature = "; ".join(f"{name}:csv" for name in header)
+    columns = "; ".join(f"{name}:csv" for name in header)
     return {
         "source": source,
-        "layout": "(none)",
+        "folder_layout": "(none)",
         "partition": "",
         "file_name": path.name,
         "bytes": path.stat().st_size,
         "rows": rows,
         "row_groups": "",
-        "schema_id": short_hash(signature),
-        "signature": signature,
+        "column_layout_id": layout_id(columns),
+        "columns": columns,
     }
 
 
@@ -98,11 +99,11 @@ def collect(data_dir: Path) -> list[dict]:
             raise FileNotFoundError(f"missing source folder: {root}")
         for path in sorted(root.rglob("*.parquet")):
             partition = path.parent.relative_to(root).as_posix()
-            records.append(inventory_parquet(path, source, partition))
+            records.append(audit_parquet_file(path, source, partition))
     for source, relative in SINGLE_PARQUET_SOURCES.items():
-        records.append(inventory_parquet(data_dir / relative, source, ""))
+        records.append(audit_parquet_file(data_dir / relative, source, ""))
     for source, relative in CSV_SOURCES.items():
-        records.append(inventory_csv(data_dir / relative, source))
+        records.append(audit_csv_file(data_dir / relative, source))
     return records
 
 
@@ -116,45 +117,47 @@ def write_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
 
 
 def summarise(records: list[dict]) -> tuple[list[dict], list[dict]]:
-    schemas: dict[tuple, dict] = {}
-    layouts: dict[tuple, dict] = defaultdict(lambda: {
-        "files": 0, "bytes": 0, "rows": 0, "partitions": set(), "schema_ids": set()})
+    layouts: dict[tuple, dict] = {}
+    totals: dict[tuple, dict] = defaultdict(lambda: {
+        "files": 0, "bytes": 0, "rows": 0, "partitions": set(), "layout_ids": set()})
     for rec in records:
-        key = (rec["source"], rec["schema_id"])
-        entry = schemas.setdefault(key, {
-            "source": rec["source"], "schema_id": rec["schema_id"], "files": 0,
-            "rows": 0, "first_partition": rec["partition"],
-            "last_partition": rec["partition"], "signature": rec["signature"]})
+        key = (rec["source"], rec["column_layout_id"])
+        entry = layouts.setdefault(key, {
+            "source": rec["source"], "column_layout_id": rec["column_layout_id"],
+            "files": 0, "rows": 0, "first_partition": rec["partition"],
+            "last_partition": rec["partition"], "columns": rec["columns"]})
         entry["files"] += 1
         entry["rows"] += rec["rows"]
         entry["first_partition"] = min(entry["first_partition"], rec["partition"])
         entry["last_partition"] = max(entry["last_partition"], rec["partition"])
 
-        group = layouts[(rec["source"], rec["layout"])]
+        group = totals[(rec["source"], rec["folder_layout"])]
         group["files"] += 1
         group["bytes"] += rec["bytes"]
         group["rows"] += rec["rows"]
         group["partitions"].add(rec["partition"])
-        group["schema_ids"].add(rec["schema_id"])
+        group["layout_ids"].add(rec["column_layout_id"])
 
-    summary = []
-    for (source, layout), group in sorted(layouts.items()):
+    totals_rows = []
+    for (source, layout), group in sorted(totals.items()):
         parts = sorted(group["partitions"])
-        summary.append({
-            "source": source, "layout": layout, "partitions": len(parts),
+        totals_rows.append({
+            "source": source, "folder_layout": layout, "partitions": len(parts),
             "first_partition": parts[0], "last_partition": parts[-1],
             "files": group["files"], "bytes": group["bytes"], "rows": group["rows"],
             "avg_file_kb": round(group["bytes"] / group["files"] / 1024, 1),
-            "distinct_schemas": len(group["schema_ids"]),
+            "distinct_column_layouts": len(group["layout_ids"]),
         })
-    return sorted(schemas.values(), key=lambda s: (s["source"], s["first_partition"])), summary
+    layout_rows = sorted(layouts.values(),
+                         key=lambda item: (item["source"], item["first_partition"]))
+    return layout_rows, totals_rows
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data", type=Path, required=True, help="generated export folder")
     parser.add_argument("--name", required=True, help="label for the outputs, e.g. dev or history")
-    parser.add_argument("--out", type=Path, required=True, help="folder for the inventory CSVs")
+    parser.add_argument("--out", type=Path, required=True, help="folder for the audit CSVs")
     args = parser.parse_args()
 
     if not args.data.is_dir():
@@ -162,30 +165,29 @@ def main() -> int:
         return 2
     started = time.time()
     records = collect(args.data)
-    schemas, summary = summarise(records)
+    layouts, totals = summarise(records)
 
     args.out.mkdir(parents=True, exist_ok=True)
-    write_csv(args.out / f"{args.name}_files.csv",
-              ["source", "layout", "partition", "file_name", "bytes", "rows",
-               "row_groups", "schema_id"], records)
-    write_csv(args.out / f"{args.name}_schemas.csv",
-              ["source", "schema_id", "files", "rows", "first_partition",
-               "last_partition", "signature"], schemas)
-    write_csv(args.out / f"{args.name}_summary.csv", list(summary[0].keys()), summary)
+    write_csv(args.out / f"{args.name}_rows_per_file.csv",
+              ["source", "folder_layout", "partition", "file_name", "bytes", "rows",
+               "row_groups", "column_layout_id"], records)
+    write_csv(args.out / f"{args.name}_column_layouts.csv",
+              ["source", "column_layout_id", "files", "rows", "first_partition",
+               "last_partition", "columns"], layouts)
+    write_csv(args.out / f"{args.name}_totals_by_source.csv", list(totals[0].keys()), totals)
 
-    print(f"{'source':<20}{'layout':<13}{'parts':>6}{'files':>8}{'rows':>14}"
-          f"{'avg KB':>9}{'schemas':>9}")
-    for row in summary:
-        print(f"{row['source']:<20}{row['layout']:<13}{row['partitions']:>6}"
+    print(f"{'source':<20}{'folder layout':<15}{'parts':>6}{'files':>8}{'rows':>14}"
+          f"{'avg KB':>9}{'layouts':>9}")
+    for row in totals:
+        print(f"{row['source']:<20}{row['folder_layout']:<15}{row['partitions']:>6}"
               f"{row['files']:>8,}{row['rows']:>14,}{row['avg_file_kb']:>9}"
-              f"{row['distinct_schemas']:>9}")
-    print("\nschemas:")
-    for s in schemas:
-        print(f"  {s['source']:<20}{s['schema_id']}  files={s['files']:,}  "
-              f"rows={s['rows']:,}  {s['first_partition']} .. {s['last_partition']}")
-        print(f"      {s['signature']}")
-    print(f"\n{len(records):,} files inventoried in {time.time() - started:.1f}s "
-          f"-> {args.out}")
+              f"{row['distinct_column_layouts']:>9}")
+    print("\ncolumn layouts:")
+    for item in layouts:
+        print(f"  {item['source']:<20}{item['column_layout_id']}  files={item['files']:,}  "
+              f"rows={item['rows']:,}  {item['first_partition']} .. {item['last_partition']}")
+        print(f"      {item['columns']}")
+    print(f"\n{len(records):,} files audited in {time.time() - started:.1f}s -> {args.out}")
     return 0
 
 

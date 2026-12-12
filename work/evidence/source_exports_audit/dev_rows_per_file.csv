@@ -1,4 +1,4 @@
-source,layout,partition,file_name,bytes,rows,row_groups,schema_id
+source,folder_layout,partition,file_name,bytes,rows,row_groups,column_layout_id
 clickstream,ingest_date,ingest_date=2025-07-14,mb-00000.parquet,4362,26,1,dc50938e
 clickstream,ingest_date,ingest_date=2025-07-14,mb-00001.parquet,4412,26,1,dc50938e
 clickstream,ingest_date,ingest_date=2025-07-14,mb-00002.parquet,4484,26,1,dc50938e
