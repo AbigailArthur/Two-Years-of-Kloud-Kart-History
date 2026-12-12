@@ -1,0 +1,33 @@
+# Secrets: only .env holds them, and it is never committed
+.env
+.env.*
+!.env.example
+
+# Data never goes in Git: the exports and the warehouse live in Docker volumes
+*.parquet
+*.avro
+*.orc
+data/
+data-dev/
+lake/
+spark-warehouse/
+metastore_db/
+derby.log
+spark-events/
+
+# Python and Jupyter clutter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Our own scratch area for throwaway experiments
+work/scratch/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
