@@ -1,0 +1,8 @@
+source,schema_id,files,rows,first_partition,last_partition,signature
+clickstream,dc50938e,9188,1451552,ingest_date=2025-07-14,ingest_date=2026-10-03,"event_id:string; session_id:string; customer_id:int64; product_id:int32; event_type:string; event_ts:timestamp[us, tz=UTC]; price_pesewas:int64; device:string; city:string; referrer:string; order_id:string; app_version:string"
+clickstream,403d7b49,10,713521,year=2024/month=10,year=2025/month=07,event_id:string; session_id:string; customer_id:int64; product_id:int32; event_type:string; event_ts:timestamp[us]; price_ghs:double; device:string; city:string; referrer:string; order_id:string
+finance_corrections,4e55bb84,1,35,,,order_id:csv; line_no:csv; correct_discount_ghs:csv; reason:csv; raised_on:csv
+orders,89940a3d,9,31961,export_date=2024-11-02,export_date=2025-07-02,"order_id:string; line_no:int32; customer_id:int64; product_id:int32; quantity:int32; unit_price_ghs:decimal128(12, 2); discount_ghs:decimal128(12, 2); promo_code:string; order_ts:timestamp[us]; channel:string; city:string; status:string; exported_at:timestamp[us]"
+orders,77d1f38c,16,74062,export_date=2025-08-02,export_date=2026-10-02,"order_id:string; line_no:int32; customer_id:string; product_id:int32; quantity:int32; unit_price_ghs:decimal128(12, 2); discount_ghs:decimal128(12, 2); promo_code:string; order_ts:timestamp[us]; channel:string; city:string; status:string; exported_at:timestamp[us]"
+products,a4c3858e,1,1200,,,"product_id:int32; product_name:string; category:string; subcategory:string; brand:string; list_price_ghs:decimal128(12, 2); launched_on:date32[day]"
+promotions,ffcbf697,1,74,,,promo_code:csv; promo_name:csv; category:csv; hero_product_id:csv; discount_pct:csv; starts_at_local:csv; ends_at_local:csv
