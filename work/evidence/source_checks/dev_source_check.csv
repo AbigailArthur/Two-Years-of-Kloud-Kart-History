@@ -1,0 +1,13 @@
+check,name,files,rows,malformed_rows,audit_rows,match
+layout,clickstream_legacy,10,713521,0,,
+layout,clickstream_platform,9188,1451552,0,,
+layout,orders_legacy,9,31961,0,,
+layout,orders_platform,16,74062,0,,
+layout,products,1,1200,0,,
+layout,promotions,1,74,0,,
+layout,finance_corrections,1,35,0,,
+reconcile_with_audit,clickstream,,2165073,,2165073,True
+reconcile_with_audit,orders,,106023,,106023,True
+reconcile_with_audit,products,,1200,,1200,True
+reconcile_with_audit,promotions,,74,,74,True
+reconcile_with_audit,finance_corrections,,35,,35,True
