@@ -12,7 +12,9 @@ Why each step is needed is recorded in decisions/0002-curated-table-layout.md:
                Finance's before/after tags survive maintenance.
 - orphans      Files no snapshot refers to (left by failed or killed writes)
                are deleted, but only when older than a safety margin, so a
-               write still in progress is never touched.
+               write still in progress is never touched. After a killed run,
+               with nothing else running, the runbook shortens the margin to
+               clean up at once (runbooks/recovery.md).
 
 Run it when no rebuild is running: a rebuild that commits while maintenance
 rewrites the same table makes one of them fail and retry.
@@ -28,7 +30,7 @@ from kloudkart import tables
 
 KEEP_DAYS = 7               # time travel and rollback window for ordinary snapshots
 KEEP_LAST = 5               # never fewer snapshots than this, however old
-ORPHAN_MARGIN_DAYS = 3      # Iceberg's own default; protects writes in progress
+ORPHAN_MARGIN_HOURS = 72    # Iceberg's own default (3 days); protects writes in progress
 
 # Big tables are rewritten sorted by time, matching their write order (ADR-0002).
 SORT_ORDER = {tables.EVENTS: "event_ts", tables.ORDER_LINES: "order_ts"}
@@ -71,12 +73,28 @@ def expire(spark: SparkSession, table: str, now: datetime, keep_days: int = KEEP
                  f"retain_last => {KEEP_LAST}")
 
 
-def remove_orphans(spark: SparkSession, table: str, now: datetime, dry_run: bool) -> int:
-    cutoff = (now - timedelta(days=ORPHAN_MARGIN_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
-    rows = spark.sql(f"CALL {tables.CATALOG}.system.remove_orphan_files("
-                     f"table => '{_short(table)}', older_than => TIMESTAMP '{cutoff}', "
-                     f"dry_run => {'true' if dry_run else 'false'})").collect()
-    return len(rows)
+def remove_orphans(spark: SparkSession, table: str, now: datetime, dry_run: bool,
+                   margin_hours: int = ORPHAN_MARGIN_HOURS) -> int:
+    """Delete (or with dry_run only count) files no snapshot refers to."""
+    cutoff = now - timedelta(hours=margin_hours)
+    if margin_hours >= 24:
+        rows = spark.sql(f"CALL {tables.CATALOG}.system.remove_orphan_files("
+                         f"table => '{_short(table)}', "
+                         f"older_than => TIMESTAMP '{cutoff:%Y-%m-%d %H:%M:%S}', "
+                         f"dry_run => {'true' if dry_run else 'false'})").collect()
+        return len(rows)
+    # Iceberg's SQL procedure refuses margins under 24 hours, because a job
+    # writing at the same time could lose its new files. Its action API takes
+    # any margin; the runbook uses it only when no other job is running.
+    if dry_run:
+        raise ValueError("a dry run needs --orphan-hours 24 or more (Iceberg's safety limit)")
+    jvm = spark._jvm
+    iceberg_table = jvm.org.apache.iceberg.spark.Spark3Util.loadIcebergTable(
+        spark._jsparkSession, table)
+    millis = int(cutoff.replace(tzinfo=timezone.utc).timestamp() * 1000)
+    result = (jvm.org.apache.iceberg.spark.actions.SparkActions.get(spark._jsparkSession)
+              .deleteOrphanFiles(iceberg_table).olderThan(millis).execute())
+    return len(list(result.orphanFileLocations()))
 
 
 def utc_now() -> datetime:

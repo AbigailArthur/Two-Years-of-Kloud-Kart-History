@@ -12,7 +12,8 @@
 
     # compact files, expire old snapshots (tags are kept), remove orphan files
     ... pipeline.py maintain            (--dry-run lists orphan files without deleting;
-                                         --keep-days N changes the 7-day snapshot window)
+                                         --keep-days N changes the 7-day snapshot window;
+                                         --orphan-hours N the 72-hour orphan margin)
 
 Steps of a rebuild, each logged to lake.kloudkart.pipeline_runs:
 
@@ -305,7 +306,8 @@ def maintain(spark: SparkSession, args, log: RunLog) -> None:
             before = maintenance.table_state(spark, table)
             compacted = maintenance.compact(spark, table)
             expired = maintenance.expire(spark, table, now, args.keep_days)
-            orphans = maintenance.remove_orphans(spark, table, now, args.dry_run)
+            orphans = maintenance.remove_orphans(spark, table, now, args.dry_run,
+                                                 args.orphan_hours)
             after = maintenance.table_state(spark, table)
             if after["refs"] != before["refs"]:
                 raise ReconciliationError(f"MAINTENANCE FAILED on {table}: refs were "
@@ -339,13 +341,18 @@ def main() -> int:
                                  help=f"expire snapshots older than this many days "
                                       f"(default {maintenance.KEEP_DAYS}); the last "
                                       f"{maintenance.KEEP_LAST} and every tagged one are kept")
+    maintain_parser.add_argument("--orphan-hours", type=int,
+                                 default=maintenance.ORPHAN_MARGIN_HOURS,
+                                 help="delete orphan files older than this many hours (default "
+                                      f"{maintenance.ORPHAN_MARGIN_HOURS}); below 24 only when no "
+                                      "other job is running (runbooks/recovery.md)")
     args = parser.parse_args()
 
     started = time.time()
     run_id = new_run_id()
     if args.command == "maintain":
-        scope_text = (f"all tables, keep {args.keep_days} days"
-                      + (", dry run" if args.dry_run else ""))
+        scope_text = (f"all tables, keep {args.keep_days} days, orphans older than "
+                      f"{args.orphan_hours} h" + (", dry run" if args.dry_run else ""))
         print(f"run {run_id}: maintain {scope_text}", flush=True)
     else:
         scope_text = "all" if args.all else args.month.strftime("%Y-%m")
