@@ -12,6 +12,8 @@ here uses the template below.
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-promotion-measurement-rules.md) | How promotion performance is measured | Accepted |
+| [0002](0002-curated-table-layout.md) | Layout of the curated tables | Accepted |
+| [0003](0003-duplicates-and-corrections.md) | How duplicates and Finance's corrections are applied | Accepted |
 
 ## Template
 
