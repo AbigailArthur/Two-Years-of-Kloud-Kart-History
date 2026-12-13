@@ -1,0 +1,7 @@
+26/12/13 21:56:27 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/13 21:56:33 WARN ObjectStore: Version information not found in metastore. hive.metastore.schema.verification is not enabled so recording the schema version 2.3.0
+26/12/13 21:56:33 WARN ObjectStore: setMetaStoreSchemaVersion called but recording version is disabled: version = 2.3.0, comment = Set by MetaStore UNKNOWN@172.21.0.2
+450	12005161	592070	843428770.75
+Time taken: 15.156 seconds, Fetched 1 row(s)
+450	12005161	592070	843428770.75
+Time taken: 0.265 seconds, Fetched 1 row(s)

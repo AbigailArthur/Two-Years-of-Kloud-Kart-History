@@ -45,8 +45,8 @@ Notes on reading the table:
 ## Decision
 
 1. **No cluster today.** One machine with 4 CPUs and 6 GB rebuilds the whole
-   two-year history in about 21 minutes and reprocesses a month in 3.4 (202 s)
-   (`runtime_report.md`, section 2), with every check passing. A cluster would
+   two-year history in 20 minutes (1,201 s) and reprocesses a month in 195 s
+   (`runtime_report.md`, section 4), with every check passing. A cluster would
    add cost and operational work for no measured need.
 2. **Keep Spark, on one machine, as the pipeline's engine.** The pipeline's job
    is not only the promotion result but the curated history Adwoa and

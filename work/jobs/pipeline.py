@@ -270,22 +270,23 @@ def build_promo_performance(spark: SparkSession, log: RunLog) -> None:
         windows = performance.usable_windows(promotions).cache()
         event_measures = performance.measure_events(spark.table(tables.EVENTS), windows).cache()
         order_lines = spark.table(tables.ORDER_LINES)
-        snapshots = {}
+        snapshots, versions = {}, {}
         for applied, tag, discount in (
                 (False, corrections.TAG_BEFORE, "discount_as_exported"),
                 (True, corrections.TAG_AFTER, "discount_ghs")):
             order_measures = performance.measure_orders(order_lines, windows, discount)
-            figures = performance.build(promotions, windows, event_measures, order_measures,
-                                        applied, log.run_id)
-            tables.replace_all(figures, tables.PROMO_PERFORMANCE)
+            # 74 rows, kept in memory: written once, then counted without
+            # reading the table back.
+            versions[tag] = performance.build(promotions, windows, event_measures,
+                                              order_measures, applied, log.run_id).cache()
+            tables.replace_all(versions[tag], tables.PROMO_PERFORMANCE)
             snapshots[tag] = tables.latest_snapshot(spark, tables.PROMO_PERFORMANCE)["snapshot_id"]
             tables.create_tag(spark, tables.PROMO_PERFORMANCE, tag, snapshots[tag])
-        table = spark.table(tables.PROMO_PERFORMANCE)
-        promoted, written = promotions.count(), table.count()
-        thin = table.filter(F.col("baseline_days") < performance.MIN_BASELINE_DAYS).count()
-        before = spark.sql(f"SELECT * FROM {tables.PROMO_PERFORMANCE} "
-                           f"VERSION AS OF '{corrections.TAG_BEFORE}'")
-        changed = (before.alias("before").join(table.alias("after"), "promo_code")
+        before, after = versions[corrections.TAG_BEFORE], versions[corrections.TAG_AFTER]
+        promoted = promotions.count()
+        written = spark.table(tables.PROMO_PERFORMANCE).count()
+        thin = after.filter(F.col("baseline_days") < performance.MIN_BASELINE_DAYS).count()
+        changed = (before.alias("before").join(after.alias("after"), "promo_code")
                    .filter(F.col("before.net_revenue_ghs") != F.col("after.net_revenue_ghs"))
                    .count())
         result.update(rows_in=promoted, rows_written=written, rows_quarantined=0,

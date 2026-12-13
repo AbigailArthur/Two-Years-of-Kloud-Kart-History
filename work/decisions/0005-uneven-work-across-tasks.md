@@ -35,11 +35,14 @@ month, did not fit in memory and spilled 350 to 450 MB to disk.
 
 1. **Split large months across several writers.** `events` and `order_lines`
    carry the Iceberg table property
-   `write.spark.advisory-partition-size-bytes = 128 MB`
-   (`tables.ensure_tables`). Spark's adaptive execution then splits a month
-   bigger than that into several tasks, each writing its own sorted file, and
-   still groups small months together. Months stay whole partitions; only the
-   number of files per month changes.
+   `write.spark.advisory-partition-size-bytes = 64 MB`
+   (`tables.WRITER_SHARE_BYTES`). Spark's adaptive execution then splits a
+   month bigger than that into several tasks, each writing its own sorted file,
+   and still groups small months together. Months stay whole partitions; only
+   the number of files per month changes. The share was first 128 MB (run 3);
+   each task still spilled, 5.5 GB in total, so it was halved to 64 MB, and
+   the events step fell from 1,076 s to 994 s with identical output (runs 5
+   and 6, `runtime_report.md`, section 4).
 2. **Broadcast the small side of every join with the big tables.** Products
    (1,200 rows), promotion windows (about 650) and the list of repeated event
    ids (about 430,000) are sent whole to every task (`clean.py`,
@@ -65,12 +68,10 @@ month, did not fit in memory and spilled 350 to 450 MB to disk.
 
 ## Consequences
 
-- A big month is now three or four files of about 128 MB instead of one or two.
+- A big month is now several files of about 64 MB instead of one or two.
   Each file is still sorted by time, but the files of one month overlap in
   time, so a two-hour query reads a few more of them than before. Maintenance
-  compaction (`maintain`) rewrites them into fewer sorted files.
-- The table-writing stage still spills about 5.5 GB in total; the next tuning
-  steps target it (`runtime_report.md`, section 2).
+  compaction (`maintain`) rewrites them into fewer, larger sorted files.
 
 ## Cost if wrong
 

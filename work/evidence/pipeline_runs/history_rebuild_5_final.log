@@ -1,0 +1,27 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+26/12/13 20:35:22 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+run 20261213T203525Z-ebc340: rebuild all from dataset 'history'
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/12/13 20:35:30 INFO SparkContext: Running Spark version 4.1.2
+26/12/13 20:35:30 INFO SparkContext: OS info Linux, 6.18.58.1-microsoft-standard-WSL2, amd64
+26/12/13 20:35:30 INFO SparkContext: Java version 21.0.11+10-1-24.04.2-Ubuntu
+Setting Spark log level to "WARN".
+26/12/13 20:35:40 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+[20261213T203525Z-ebc340] contract ...
+[20261213T203525Z-ebc340] contract done in 5s  rows_in=113,233,678
+[20261213T203525Z-ebc340] reference: products ...
+[20261213T203525Z-ebc340] reference: products done in 4s  rows_in=1,200, rows_written=1,200, rows_quarantined=0
+[20261213T203525Z-ebc340] reference: promotions ...
+[20261213T203525Z-ebc340] reference: promotions done in 3s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261213T203525Z-ebc340] events ...
+[20261213T203525Z-ebc340] events done in 1076s  rows_in=107,923,388, rows_written=107,493,893, rows_quarantined=429,495
+[20261213T203525Z-ebc340] order_lines ...
+[20261213T203525Z-ebc340] order_lines done in 91s  rows_in=5,310,290, rows_written=5,089,479, rows_quarantined=220,811
+[20261213T203525Z-ebc340] finance_corrections ...
+[20261213T203525Z-ebc340] finance_corrections done in 28s  rows_in=1,891, rows_written=1,884, rows_quarantined=7
+[20261213T203525Z-ebc340] promo_performance ...
+[20261213T203525Z-ebc340] promo_performance done in 47s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261213T203525Z-ebc340] daily_category ...
+[20261213T203525Z-ebc340] daily_category done in 36s  rows_in=112,583,372, rows_written=3,658, rows_quarantined=0
+run 20261213T203525Z-ebc340 ended after 1307s
+run 20261213T203525Z-ebc340 succeeded

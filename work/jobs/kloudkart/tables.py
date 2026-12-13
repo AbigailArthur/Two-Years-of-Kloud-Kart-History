@@ -28,6 +28,10 @@ QUARANTINE = f"{NAMESPACE}.quarantine"
 PIPELINE_RUNS = f"{NAMESPACE}.pipeline_runs"
 DAILY_CATEGORY = f"{NAMESPACE}.daily_category"
 
+# Rows one writer task sorts (ADR-0005). At 128 MB each task still spilled to
+# disk (5.5 GB in total on the full history); 64 MB fits in a task's memory.
+WRITER_SHARE_BYTES = 64 * 1024 * 1024
+
 # Write settings shared by every table (ADR-0002).
 COMMON_PROPERTIES = {
     "format-version": "2",
@@ -151,15 +155,28 @@ def ensure_tables(spark: SparkSession) -> None:
                   f"USING iceberg {partition} TBLPROPERTIES ({properties})")
         _evolve(spark, table, spec)
         if "write_order" in spec:
-            # Rows are grouped by month and sorted by time within each file,
-            # so a time-window query can skip files by their min/max. A month
-            # bigger than about 128 MB is split across several writers instead
-            # of one task that sorts it all and spills to disk (measured in
-            # runtime_report.md, section 2).
-            spark.sql(f"ALTER TABLE {table} WRITE DISTRIBUTED BY PARTITION "
-                      f"LOCALLY ORDERED BY {spec['write_order']}")
-            spark.sql(f"ALTER TABLE {table} SET TBLPROPERTIES "
-                      f"('write.spark.advisory-partition-size-bytes' = '{128 * 1024 * 1024}')")
+            _set_write_order(spark, table, spec["write_order"])
+
+
+def _set_write_order(spark: SparkSession, table: str, write_order: str) -> None:
+    """Group rows by partition, sort them by time, and size each writer's share.
+
+    Rows are grouped by month and sorted by time within each file, so a
+    time-window query can skip files by their min/max. A month bigger than
+    WRITER_SHARE_BYTES is split across several writers, each small enough to
+    sort in memory instead of spilling to disk (ADR-0005, runtime_report.md
+    section 2). Each statement rewrites table metadata, so it runs only when
+    the table does not already have the setting.
+    """
+    current = {row["key"]: row["value"]
+               for row in spark.sql(f"SHOW TBLPROPERTIES {table}").collect()}
+    if (current.get("write.distribution-mode") != "hash"
+            or write_order not in current.get("sort-order", "")):
+        spark.sql(f"ALTER TABLE {table} WRITE DISTRIBUTED BY PARTITION "
+                  f"LOCALLY ORDERED BY {write_order}")
+    if current.get("write.spark.advisory-partition-size-bytes") != str(WRITER_SHARE_BYTES):
+        spark.sql(f"ALTER TABLE {table} SET TBLPROPERTIES "
+                  f"('write.spark.advisory-partition-size-bytes' = '{WRITER_SHARE_BYTES}')")
 
 
 def month_range(month: date) -> tuple[date, date]:

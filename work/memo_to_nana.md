@@ -64,8 +64,8 @@ accounted for: kept, or set aside with the reason.
 ## Do you need to pay for a cluster?
 
 **Not today.** One ordinary computer with 4 processors and 6 GB of memory
-rebuilds the full two years in about 21 minutes and updates a month in about
-3½, with every check passing. A second, independent calculation on the same
+rebuilds the full two years in 20 minutes and updates a month in just over
+3, with every check passing. A second, independent calculation on the same
 computer produced the same promotion figures to the last pesewa.
 
 At **three times today's volume**, that computer runs out of memory or slows to

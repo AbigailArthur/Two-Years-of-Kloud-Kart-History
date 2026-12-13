@@ -344,3 +344,58 @@ say 64 minutes. This is a projection, not a measurement.
   limit); DuckDB's 2x results against Spark's 2x tables. Generating the 2x data
   took 16,061 s, most likely because the computer slept; it was not a timed
   measurement.
+
+## 4. The final configuration against the targets
+
+Runs 5 and 6 use the code as delivered: run 3's changes, the month and category
+layout (ADR-0006), the day-by-category table, and, in run 6 only, three final
+changes: each writer sorts 64 MB instead of 128 MB (ADR-0005), table settings
+are rewritten only when they change, and the promotion step counts from memory
+instead of re-reading its table.
+
+### Full rebuild
+
+| Step | Run 5 | Run 6 (final) |
+|---|---|---|
+| contract and reference tables | 12 s | 11 s |
+| events | 1,076 s | 994 s |
+| order_lines | 91 s | 82 s |
+| finance_corrections | 28 s | 23 s |
+| promo_performance | 47 s | 50 s |
+| daily_category | 36 s | 25 s |
+| **Total** | **1,307 s** | **1,201 s** |
+
+**Target: under 20 minutes (1,200 s). Result: 1,201 s, one second over.** The
+run is reproducible: the events step took 1,078 s in run 3 and 1,076 s in run
+5 with the same code. Run 6's events table is identical to the untuned run's
+(same 107,493,893 rows, same checksum: `tuning/events_fingerprint_untuned_vs_final.txt`),
+and every reconciliation passed. From the untuned run the rebuild went from
+2,181 s to 1,201 s, 45% less.
+
+### One month
+
+`rebuild --month 2026-09` after run 6 (`pipeline_runs/history_month_2026-09_run6code.log`):
+
+| Step | Seconds |
+|---|---|
+| contract and start-up | about 20 |
+| events (5,429,284 rows) | 69 |
+| order_lines (256,672 rows) | 26 |
+| finance_corrections | 19 |
+| promo_performance | 52 |
+| daily_category (150 rows) | 9 |
+| **Total** | **195 s** |
+
+**Target: under 3 minutes (180 s). Result: 195 s, 15 seconds over.**
+
+### Why not under, and the next change
+
+The largest cost that does not shrink with the month is `promo_performance`:
+a one-month run still re-measures all 74 promotions against all two years of
+events (52 s). The next change is to keep each promotion window's measures in a
+table and re-measure only the windows in the reprocessed months; a month run
+would then read one month of events instead of 24. It was not built for this
+report: it is new logic that needs its own tests, and the remaining margins
+(1 s and 15 s) did not justify building it untested. The full rebuild would
+gain less, since it must measure every window anyway; its largest remaining
+cost is still the events write and the one read of the 9,199 raw files.

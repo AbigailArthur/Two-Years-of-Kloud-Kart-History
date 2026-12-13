@@ -19,7 +19,7 @@ as the last step of every rebuild.
 
 **For Adwoa.** Most of her questions now look at the last 90 days, by day and
 by category (ADR-0006). From the events table, every such question reads about
-13 million events and repeats the cleaning rules in her own query. From this
+16 million events and repeats the cleaning rules in her own query. From this
 table it reads about 450 rows that already apply every rule: duplicates,
 renamed actions, the one-hour app shift, the November re-export, returned
 orders and Finance's corrections. The same question therefore gets the same
@@ -58,7 +58,15 @@ up without a reconciliation project.
 
 ## Measured
 
-To be completed: the same question ("views, orders and net revenue per day and
-category over the last 90 days") timed against `events` / `order_lines` and
-against `daily_category`, and the time the step adds to a full and a one-month
-rebuild.
+Adwoa's question, "views, orders and net revenue per day and category over the
+last 90 days", asked both ways on the full history (`checks/adwoa_last_90_days.sql`,
+`evidence/pipeline_checks/adwoa_last_90_days_timing.txt`):
+
+| Asked of | Rows read | Time | Answer |
+|---|---|---|---|
+| `events` and `order_lines` | about 16 million events and 640,000 order lines | 15.2 s | 450 rows: 12,005,161 views, 592,070 orders, 843,428,770.75 GHS |
+| `daily_category` | 450 | 0.3 s | identical |
+
+The step costs 25 s in a full rebuild and 9 s in a one-month run (run 6 and
+the final month run, `runtime_report.md`, section 4), so it pays for itself
+the first time the question is asked in a day.
