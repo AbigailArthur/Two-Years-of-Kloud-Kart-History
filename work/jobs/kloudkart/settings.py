@@ -14,6 +14,9 @@ from pyspark.sql import SparkSession
 DATA_ROOT = Path("/home/jovyan/data")     # generated exports: read-only evidence
 WORK_ROOT = Path("/home/jovyan/work")     # our code, evidence and reports
 EVIDENCE_ROOT = WORK_ROOT / "evidence"
+# Throwaway working copies for experiments and profiling (plain Parquet, never
+# what Adwoa queries). Lives in the lake volume, outside Git.
+SCRATCH_ROOT = Path("/home/jovyan/lake/scratch")
 
 # All timestamps are handled in UTC. Ghana keeps GMT all year (no daylight
 # saving), so UTC is also Kloud Kart's local time; pinning the session stops a

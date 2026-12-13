@@ -8,6 +8,11 @@ here; every number describes the exports as they were delivered.
 Each profile is written to evidence/data_profile/<dataset>/<name>.csv. The
 file names are numbered in the order data_findings.md discusses them.
 
+The raw rows are first copied, unchanged, into a compact working copy under
+/home/jovyan/lake/scratch/profiling/<dataset> (plain Parquet, outside Git);
+every profile reads that copy instead of the ~9,250 small source files.
+Pass --reuse-staging to skip the copy when an earlier run already made it.
+
     docker compose exec spark spark-submit /home/jovyan/work/jobs/profile_sources.py --dataset history
 
 Built-in Spark functions only; no Python UDFs.
@@ -74,14 +79,26 @@ def file_name(column: str) -> F.Column:
 # ------------------------------------------------------------------ events
 
 def profile_event_duplicates(out: ProfileWriter, events: DataFrame) -> None:
-    per_id = (events.groupBy("event_id").agg(
-        F.count("*").alias("copies"),
-        F.countDistinct(F.xxhash64(*EVENT_BUSINESS_COLUMNS)).alias("distinct_versions"),
-        F.min("event_ts").alias("event_ts"),
-        F.collect_set(F.struct(F.col("arrival_partition"),
-                               file_name("source_file").alias("file_name"))).alias("copies_in"))
-        .filter("copies > 1")
-        .persist(StorageLevel.MEMORY_AND_DISK))
+    # Two steps keep the expensive regrouping of all rows narrow: first find the
+    # repeated ids using only the id and a fingerprint of each row's values,
+    # then look up details for those few ids alone. Copies differ if the
+    # smallest and largest fingerprint of an id differ.
+    repeated = (events
+                .groupBy("event_id")
+                .agg(F.count("*").alias("copies"),
+                     F.min(F.xxhash64(*EVENT_BUSINESS_COLUMNS)).alias("low_hash"),
+                     F.max(F.xxhash64(*EVENT_BUSINESS_COLUMNS)).alias("high_hash"))
+                .filter("copies > 1"))
+    per_id = (events.join(repeated, "event_id")
+              .groupBy("event_id")
+              .agg(F.first("copies").alias("copies"),
+                   F.max(F.when(F.col("low_hash") != F.col("high_hash"), 2).otherwise(1))
+                   .alias("distinct_versions"),
+                   F.min("event_ts").alias("event_ts"),
+                   F.collect_set(F.struct(F.col("arrival_partition"),
+                                          file_name("source_file").alias("file_name")))
+                   .alias("copies_in"))
+              .persist(StorageLevel.MEMORY_AND_DISK))
     out.save("01a_event_duplicates_summary", per_id.agg(
         F.count("*").alias("duplicated_event_ids"),
         F.sum(F.col("copies") - 1).alias("extra_rows"),
@@ -141,22 +158,28 @@ def profile_event_dates(out: ProfileWriter, events: DataFrame) -> None:
                   F.min("event_ts").alias("earliest"), F.max("event_ts").alias("latest"))
              .orderBy("event_date", "event_type"))
 
-    # Do events on days with almost no traffic belong to sessions that end in a
-    # purchase on the following day (browsing just before an after-midnight order)?
+    # Days with almost no traffic (cut-over weekend, edges of the period): do
+    # their events belong to sessions that cross midnight, either browsing just
+    # before an after-midnight order, or a session that began the evening before?
     daily = dated.groupBy("event_date").count()
     median_day = daily.agg(F.percentile_approx("count", 0.5)).first()[0]
     quiet_days = daily.filter(F.col("count") < 0.05 * median_day).select("event_date")
     quiet = dated.join(F.broadcast(quiet_days), "event_date")
-    session_purchases = (dated.filter(F.col("order_id").isNotNull())
-                         .groupBy("session_id")
-                         .agg(F.min("event_date").alias("purchase_date")))
+    quiet_sessions = quiet.select("session_id").distinct()
+    session_days = (dated.join(F.broadcast(quiet_sessions), "session_id")
+                    .groupBy("session_id")
+                    .agg(F.min("event_date").alias("session_first_date"),
+                         F.min(F.when(F.col("order_id").isNotNull(), F.col("event_date")))
+                         .alias("purchase_date")))
     out.save("03d_events_on_quiet_days", quiet
-             .join(session_purchases, "session_id", "left")
+             .join(session_days, "session_id", "left")
              .groupBy("event_date", "source_layout")
              .agg(F.count("*").alias("rows"),
                   F.countDistinct("session_id").alias("sessions"),
                   F.sum(F.when(F.col("purchase_date") == F.date_add("event_date", 1), 1)
                         .otherwise(0)).alias("rows_in_sessions_buying_next_day"),
+                  F.sum(F.when(F.col("session_first_date") == F.date_sub("event_date", 1), 1)
+                        .otherwise(0)).alias("rows_in_sessions_started_day_before"),
                   F.sum(F.when(F.col("purchase_date").isNull(), 1).otherwise(0))
                   .alias("rows_in_sessions_without_purchase"),
                   F.min("event_ts").alias("earliest"), F.max("event_ts").alias("latest"))
@@ -188,7 +211,8 @@ def profile_arrival_lag(out: ProfileWriter, events: DataFrame) -> None:
 
 def profile_event_values(out: ProfileWriter, events: DataFrame, products: DataFrame) -> None:
     priced = (events.filter(F.col("event_type") != "search")
-              .join(products.select("product_id", "list_price_ghs"), "product_id", "left")
+              .join(F.broadcast(products.select("product_id", "list_price_ghs")),
+                    "product_id", "left")
               .withColumn("price_as_exported",
                           F.coalesce(F.col("price_ghs"), F.col("price_pesewas").cast("double")))
               .withColumn("ratio_to_list_price",
@@ -417,6 +441,8 @@ def profile_promotions(out: ProfileWriter, promotions: DataFrame, products: Data
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dataset", default="history", help="folder under /home/jovyan/data")
+    parser.add_argument("--reuse-staging", action="store_true",
+                        help="reuse the working copy from an earlier run instead of rebuilding it")
     args = parser.parse_args()
     started = time.time()
     dataset_dir = settings.dataset_path(args.dataset)
@@ -430,15 +456,25 @@ def main() -> int:
     out = ProfileWriter(settings.EVIDENCE_ROOT / "data_profile" / args.dataset)
     print(f"profiling {args.dataset} -> {out.out_dir}", flush=True)
 
-    # Read once, keep on local disk: the sources are ~9,200 small files, and
-    # every profile below would otherwise open all of them again.
-    events = sources.read_events(spark, contract).persist(StorageLevel.DISK_ONLY)
-    lines = sources.read_order_lines(spark, contract).persist(StorageLevel.MEMORY_AND_DISK)
+    # The sources are ~9,250 small files. Opening them for every profile would
+    # repeat the cost dozens of times, and caching 108 million rows in memory
+    # does not fit this machine. So the raw rows are copied once, unchanged,
+    # into a compact Parquet working copy, and every profile reads that copy.
+    staging = settings.SCRATCH_ROOT / "profiling" / args.dataset
+    if args.reuse_staging and (staging / "events" / "_SUCCESS").is_file():
+        print(f"  reusing working copy {staging}", flush=True)
+    else:
+        sources.read_events(spark, contract).write.mode("overwrite").parquet(
+            str(staging / "events"))
+        sources.read_order_lines(spark, contract).write.mode("overwrite").parquet(
+            str(staging / "order_lines"))
+    events = spark.read.parquet(str(staging / "events"))
+    lines = spark.read.parquet(str(staging / "order_lines")).persist(StorageLevel.MEMORY_AND_DISK)
     products = sources.read_products(spark, dataset_dir).cache()
     corrections = sources.read_corrections(spark, dataset_dir).cache()
     promotions = sources.read_promotions(spark, dataset_dir).cache()
-    print(f"  loaded {events.count():,} event rows and {lines.count():,} order lines "
-          f"in {time.time() - started:.0f}s", flush=True)
+    print(f"  working copy holds {events.count():,} event rows and {lines.count():,} "
+          f"order lines ({time.time() - started:.0f}s)", flush=True)
 
     profile_event_duplicates(out, events)
     profile_event_types(out, events)
