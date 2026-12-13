@@ -1,0 +1,21 @@
+name	type	snapshot_id
+main	BRANCH	7489569501261144750
+finance-corrections-before	TAG	2519223544265587492
+finance-corrections-after	TAG	7489569501261144750
+finance_corrections_applied	discount_given_ghs	net_revenue_ghs	net_revenue_ghs_lift
+false	3171.23	21824.59	19873.20
+true	5049.73	20128.09	18176.70
+baseline_days	promotions
+3	1
+4	1
+5	3
+6	16
+7	23
+8	30
+promo_code	category	views	views_baseline	orders	orders_baseline	net_revenue_ghs	net_revenue_ghs_baseline	net_revenue_ghs_lift_ratio	pending_revenue_share
+FS2410A	Fashion	1178	43.0	26	1.0	7537.20	401.97	18.7507	0.0
+BLACKFRI24	ALL	3993	1790.0	132	59.5	487013.35	102447.93	4.7538	0.8246
+BLACKFRI25	ALL	5817	3091.5	188	98.5	286464.09	126958.95	2.2564	0.0
+FS2603A	Fashion	1570	119.0	44	6.5	20128.09	1951.39	10.3147	0.0
+started_at	rows_in	rows_written	detail
+2026-12-13 08:47:06.748336	74	74	promotions whose net revenue Finance's corrections change: 1; promotions with fewer than 4 baseline days: 1

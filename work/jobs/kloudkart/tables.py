@@ -67,6 +67,26 @@ DEFINITIONS = {
             promo_code STRING, promo_name STRING, category STRING, hero_product_id INT,
             discount_pct INT, starts_at TIMESTAMP, ends_at TIMESTAMP""",
     },
+    PROMO_PERFORMANCE: {
+        # One row per promotion, rebuilt whole on every run (ADR-0001).
+        "columns": """
+            promo_code STRING, promo_name STRING, category STRING, discount_pct INT,
+            starts_at TIMESTAMP, ends_at TIMESTAMP, window_hours DOUBLE,
+            views BIGINT, views_baseline DOUBLE, views_lift DOUBLE, views_lift_ratio DOUBLE,
+            cart_adds BIGINT, cart_adds_baseline DOUBLE, cart_adds_lift DOUBLE,
+            cart_adds_lift_ratio DOUBLE,
+            purchases BIGINT, purchases_baseline DOUBLE, purchases_lift DOUBLE,
+            purchases_lift_ratio DOUBLE,
+            orders BIGINT, orders_baseline DOUBLE, orders_lift DOUBLE, orders_lift_ratio DOUBLE,
+            gross_revenue_ghs DECIMAL(14,2), gross_revenue_ghs_baseline DECIMAL(14,2),
+            gross_revenue_ghs_lift DECIMAL(14,2), gross_revenue_ghs_lift_ratio DOUBLE,
+            net_revenue_ghs DECIMAL(14,2), net_revenue_ghs_baseline DECIMAL(14,2),
+            net_revenue_ghs_lift DECIMAL(14,2), net_revenue_ghs_lift_ratio DOUBLE,
+            discount_given_ghs DECIMAL(14,2), pending_revenue_share DOUBLE,
+            view_to_buy DOUBLE, view_to_buy_baseline DOUBLE,
+            baseline_days INT, baseline_dates ARRAY<DATE>,
+            finance_corrections_applied BOOLEAN, built_by_run STRING""",
+    },
     QUARANTINE: {
         "columns": """
             run_id STRING, source STRING, reason STRING, record_key STRING, month DATE,
@@ -127,6 +147,11 @@ def replace_months(frame: DataFrame, table: str, time_column: str,
 def replace_all(frame: DataFrame, table: str) -> None:
     """Replace every row of a small table in one commit."""
     frame.writeTo(table).overwrite(F.lit(True))
+
+
+def create_tag(spark: SparkSession, table: str, tag: str, snapshot_id: int) -> None:
+    """Point a named tag at a snapshot, so it can be read with VERSION AS OF 'tag'."""
+    spark.sql(f"ALTER TABLE {table} CREATE OR REPLACE TAG `{tag}` AS OF VERSION {snapshot_id}")
 
 
 def replace_quarantine(spark: SparkSession, records: DataFrame, sources: list[str],

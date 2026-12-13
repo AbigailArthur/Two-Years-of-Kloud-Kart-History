@@ -92,11 +92,6 @@ def needing_change(applicable: DataFrame) -> DataFrame:
                              | ~F.col("corrected_by_finance"))
 
 
-def _tag(spark: SparkSession, tag: str, snapshot_id: int) -> None:
-    spark.sql(f"ALTER TABLE {tables.ORDER_LINES} CREATE OR REPLACE TAG `{tag}` "
-              f"AS OF VERSION {snapshot_id}")
-
-
 def apply(spark: SparkSession, applicable: DataFrame) -> dict:
     """Tag, MERGE the corrections that change something, tag again.
 
@@ -113,7 +108,7 @@ def apply(spark: SparkSession, applicable: DataFrame) -> dict:
     if changed == 0:
         return {"lines_changed": 0, "before": None, "after": None}
     before = tables.latest_snapshot(spark, tables.ORDER_LINES)["snapshot_id"]
-    _tag(spark, TAG_BEFORE, before)
+    tables.create_tag(spark, tables.ORDER_LINES, TAG_BEFORE, before)
     to_merge.createOrReplaceTempView("finance_corrections_to_apply")
     spark.sql(f"""
         MERGE INTO {tables.ORDER_LINES} AS target
@@ -123,5 +118,5 @@ def apply(spark: SparkSession, applicable: DataFrame) -> dict:
             target.discount_ghs = correction.correct_discount_ghs,
             target.corrected_by_finance = true""")
     after = tables.latest_snapshot(spark, tables.ORDER_LINES)["snapshot_id"]
-    _tag(spark, TAG_AFTER, after)
+    tables.create_tag(spark, tables.ORDER_LINES, TAG_AFTER, after)
     return {"lines_changed": changed, "before": before, "after": after}

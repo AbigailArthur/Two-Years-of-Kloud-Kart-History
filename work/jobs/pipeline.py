@@ -17,6 +17,8 @@ Steps of a rebuild, each logged to lake.kloudkart.pipeline_runs:
     events      clean, remove duplicate copies, replace the month(s)
     order_lines latest export, one-hour fix, replace the month(s)
     finance_corrections  refuse awkward rows, tag, MERGE, tag (every rebuild)
+    promo_performance    every promotion against its baseline, before and after
+                         Finance's corrections, each version tagged (every rebuild)
 
 Every step checks that rows in = rows written + rows quarantined; any
 difference stops the run (exit 4). An unknown value in a known column stops
@@ -36,7 +38,7 @@ from datetime import date, timedelta
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from kloudkart import clean, corrections, settings, sources, tables
+from kloudkart import clean, corrections, performance, settings, sources, tables
 from kloudkart.runlog import RunLog, new_run_id
 
 EXIT_SCHEMA_CONTRACT = 3
@@ -221,6 +223,43 @@ def apply_finance_corrections(spark: SparkSession, dataset_dir, log: RunLog) -> 
         check_reconciled("finance_corrections", result["rows_in"], applied, quarantined)
 
 
+def build_promo_performance(spark: SparkSession, log: RunLog) -> None:
+    """Rebuild the promotion table twice: before, then after Finance's corrections.
+
+    Both versions are tagged with the same names as on order_lines, so Adwoa
+    can compare them with VERSION AS OF 'finance-corrections-before' / '-after'.
+    """
+    with log.step("promo_performance", tables.PROMO_PERFORMANCE) as result:
+        promotions = spark.table(tables.PROMOTIONS).cache()
+        windows = performance.usable_windows(promotions).cache()
+        event_measures = performance.measure_events(spark.table(tables.EVENTS), windows).cache()
+        order_lines = spark.table(tables.ORDER_LINES)
+        snapshots = {}
+        for applied, tag, discount in (
+                (False, corrections.TAG_BEFORE, "discount_as_exported"),
+                (True, corrections.TAG_AFTER, "discount_ghs")):
+            order_measures = performance.measure_orders(order_lines, windows, discount)
+            figures = performance.build(promotions, windows, event_measures, order_measures,
+                                        applied, log.run_id)
+            tables.replace_all(figures, tables.PROMO_PERFORMANCE)
+            snapshots[tag] = tables.latest_snapshot(spark, tables.PROMO_PERFORMANCE)["snapshot_id"]
+            tables.create_tag(spark, tables.PROMO_PERFORMANCE, tag, snapshots[tag])
+        table = spark.table(tables.PROMO_PERFORMANCE)
+        promoted, written = promotions.count(), table.count()
+        thin = table.filter(F.col("baseline_days") < performance.MIN_BASELINE_DAYS).count()
+        before = spark.sql(f"SELECT * FROM {tables.PROMO_PERFORMANCE} "
+                           f"VERSION AS OF '{corrections.TAG_BEFORE}'")
+        changed = (before.alias("before").join(table.alias("after"), "promo_code")
+                   .filter(F.col("before.net_revenue_ghs") != F.col("after.net_revenue_ghs"))
+                   .count())
+        result.update(rows_in=promoted, rows_written=written, rows_quarantined=0,
+                      snapshot_id=snapshots[corrections.TAG_AFTER],
+                      detail=(f"promotions whose net revenue Finance's corrections change: "
+                              f"{changed}; promotions with fewer than "
+                              f"{performance.MIN_BASELINE_DAYS} baseline days: {thin}"))
+        check_reconciled("promo_performance", promoted, written, 0)
+
+
 def rebuild(spark: SparkSession, args, contract: sources.ContractResult, log: RunLog) -> None:
     dataset_dir = settings.dataset_path(args.dataset)
     months = None if args.all else [args.month]
@@ -231,6 +270,7 @@ def rebuild(spark: SparkSession, args, contract: sources.ContractResult, log: Ru
     load_events(spark, contract, months, log)
     load_order_lines(spark, contract, months, log)
     apply_finance_corrections(spark, dataset_dir, log)
+    build_promo_performance(spark, log)
 
 
 def main() -> int:
