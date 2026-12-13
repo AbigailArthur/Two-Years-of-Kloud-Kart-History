@@ -1,0 +1,18 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+26/12/13 08:16:32 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+run 20261213T081635Z-333cdc: rebuild 2026-02 from dataset 'dev'
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/12/13 08:16:41 INFO SparkContext: Running Spark version 4.1.2
+26/12/13 08:16:41 INFO SparkContext: OS info Linux, 6.18.58.1-microsoft-standard-WSL2, amd64
+26/12/13 08:16:41 INFO SparkContext: Java version 21.0.11+10-1-24.04.2-Ubuntu
+Setting Spark log level to "WARN".
+[20261213T081635Z-333cdc] contract ...
+[20261213T081635Z-333cdc] contract done in 7s  rows_in=2,271,096
+[20261213T081635Z-333cdc] events ...
+[20261213T081635Z-333cdc] events done in 33s  rows_in=96,603, rows_written=88,361, rows_quarantined=8,242
+[20261213T081635Z-333cdc] order_lines ...
+[20261213T081635Z-333cdc] order_lines done in 34s  rows_in=4,287, rows_written=4,287, rows_quarantined=0
+[20261213T081635Z-333cdc] finance_corrections ...
+[20261213T081635Z-333cdc] finance_corrections done in 7s  rows_in=35, rows_written=28, rows_quarantined=7
+run 20261213T081635Z-333cdc ended after 105s
+run 20261213T081635Z-333cdc succeeded

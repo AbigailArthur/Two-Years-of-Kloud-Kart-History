@@ -16,6 +16,7 @@ Steps of a rebuild, each logged to lake.kloudkart.pipeline_runs:
     reference   products and promotions (--all only)
     events      clean, remove duplicate copies, replace the month(s)
     order_lines latest export, one-hour fix, replace the month(s)
+    finance_corrections  refuse awkward rows, tag, MERGE, tag (every rebuild)
 
 Every step checks that rows in = rows written + rows quarantined; any
 difference stops the run (exit 4). An unknown value in a known column stops
@@ -35,7 +36,7 @@ from datetime import date, timedelta
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from kloudkart import clean, settings, sources, tables
+from kloudkart import clean, corrections, settings, sources, tables
 from kloudkart.runlog import RunLog, new_run_id
 
 EXIT_SCHEMA_CONTRACT = 3
@@ -194,6 +195,32 @@ def load_order_lines(spark: SparkSession, contract: sources.ContractResult,
         check_reconciled("order_lines", rows_in, written, quarantined)
 
 
+def apply_finance_corrections(spark: SparkSession, dataset_dir, log: RunLog) -> None:
+    """Re-apply Finance's whole correction list (ADR-0003); cheap, and idempotent."""
+    with log.step("finance_corrections", tables.ORDER_LINES) as result:
+        raw = sources.read_corrections(spark, dataset_dir).cache()
+        applicable, quarantine = corrections.classify(raw, spark.table(tables.ORDER_LINES))
+        applicable = applicable.cache()
+        applied = applicable.count()
+        outcome = corrections.apply(spark, applicable)
+        tables.replace_quarantine(spark, stamp_quarantine(quarantine, log.run_id),
+                                  [corrections.SOURCE], None)
+        quarantined = quarantined_by_run(spark, log.run_id, corrections.SOURCE)
+        flagged = (spark.table(tables.ORDER_LINES)
+                   .filter(F.col("corrected_by_finance")).count())
+        if flagged != applied:
+            raise ReconciliationError(
+                f"RECONCILIATION FAILED in finance_corrections: {applied:,} corrections "
+                f"apply, but {flagged:,} order lines are marked corrected")
+        result.update(rows_in=raw.count(), rows_written=applied, rows_quarantined=quarantined,
+                      snapshot_id=outcome["after"],
+                      detail=(f"lines changed this run: {outcome['lines_changed']:,}; "
+                              + (f"tag {corrections.TAG_BEFORE}={outcome['before']}, "
+                                 f"tag {corrections.TAG_AFTER}={outcome['after']}"
+                                 if outcome["lines_changed"] else "tags unchanged")))
+        check_reconciled("finance_corrections", result["rows_in"], applied, quarantined)
+
+
 def rebuild(spark: SparkSession, args, contract: sources.ContractResult, log: RunLog) -> None:
     dataset_dir = settings.dataset_path(args.dataset)
     months = None if args.all else [args.month]
@@ -203,6 +230,7 @@ def rebuild(spark: SparkSession, args, contract: sources.ContractResult, log: Ru
         raise RuntimeError("the curated tables are empty: run 'rebuild --all' once first")
     load_events(spark, contract, months, log)
     load_order_lines(spark, contract, months, log)
+    apply_finance_corrections(spark, dataset_dir, log)
 
 
 def main() -> int:

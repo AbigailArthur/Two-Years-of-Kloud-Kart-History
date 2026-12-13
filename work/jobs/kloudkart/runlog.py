@@ -26,6 +26,16 @@ def new_run_id() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
 
 
+def short_error(error: Exception) -> str:
+    """Error type, first line and root cause; the full trace stays in the job log."""
+    lines = [line.strip() for line in str(error).splitlines() if line.strip()]
+    causes = [line for line in lines if line.startswith("Caused by:")]
+    parts = [type(error).__name__ + ": " + (lines[0] if lines else "")]
+    if causes:
+        parts.append(causes[-1])
+    return " | ".join(parts)[:500]
+
+
 class RunLog:
     def __init__(self, spark: SparkSession, run_id: str, command: str, scope: str):
         self.spark = spark
@@ -55,7 +65,7 @@ class RunLog:
         except Exception as error:
             self._write(name, table_name, started, "failed", result["rows_in"],
                         result["rows_written"], result["rows_quarantined"],
-                        result["snapshot_id"], f"{type(error).__name__}: {error}")
+                        result["snapshot_id"], short_error(error))
             print(f"[{self.run_id}] {name} FAILED after {time.time() - clock:.0f}s", flush=True)
             raise
         self._write(name, table_name, started, "succeeded", result["rows_in"],
