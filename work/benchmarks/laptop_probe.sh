@@ -15,6 +15,9 @@
 # Usage, from the repository root in PowerShell:
 #   docker compose --profile baseline run --rm --entrypoint bash pandas /home/jovyan/work/benchmarks/laptop_probe.sh dev [pandas|duckdb]
 #
+# For duckdb, several datasets joined by "+" are read as one history, e.g.
+# history+history_x2 for three times today's volume (see the DuckDB script).
+#
 # Writes to work/evidence/<tool>_baseline/:
 #   runs.csv                         one row per run (appended)
 #   <dataset>_run.log                the script's own output
@@ -25,7 +28,14 @@ set -u
 
 dataset="${1:?usage: laptop_probe.sh <dataset folder under /home/jovyan/data> [pandas|duckdb]}"
 tool="${2:-pandas}"
-data_dir="/home/jovyan/data/${dataset}"
+data_dirs=()
+IFS='+' read -r -a parts <<< "${dataset}"
+for part in "${parts[@]}"; do data_dirs+=("/home/jovyan/data/${part}"); done
+data_dir="${data_dirs[0]}"
+if [ "${#data_dirs[@]}" -gt 1 ] && [ "${tool}" != "duckdb" ]; then
+    echo "ERROR: only the duckdb tool reads several datasets as one" >&2
+    exit 2
+fi
 case "${tool}" in
     pandas) script="/home/jovyan/baseline/analyst_promo_report.py" ;;
     duckdb) script="/home/jovyan/work/benchmarks/duckdb_promo_performance.py"
@@ -36,10 +46,12 @@ out_dir="/home/jovyan/work/evidence/${tool}_baseline"
 cgroup="/sys/fs/cgroup"
 sample_seconds=1
 
-if [ ! -d "${data_dir}" ]; then
-    echo "ERROR: dataset folder not found: ${data_dir}" >&2
-    exit 2
-fi
+for dir in "${data_dirs[@]}"; do
+    if [ ! -d "${dir}" ]; then
+        echo "ERROR: dataset folder not found: ${dir}" >&2
+        exit 2
+    fi
+done
 if [ ! -f "${script}" ]; then
     echo "ERROR: script not found at ${script}" >&2
     exit 2
@@ -72,8 +84,8 @@ start_ns=$(date +%s%N)
 ) &
 sampler_pid=$!
 
-echo "running ${script} on ${data_dir}"
-python "${script}" --data "${data_dir}" --out "${report}" > "${run_log}" 2>&1
+echo "running ${script} on ${data_dirs[*]}"
+python "${script}" --data "${data_dirs[@]}" --out "${report}" > "${run_log}" 2>&1
 exit_code=$?
 end_ns=$(date +%s%N)
 
@@ -87,7 +99,7 @@ if [ -z "${peak_mib}" ]; then  # older kernels: fall back to the highest sample
 fi
 limit_mib=$(to_mib "$(read_bytes memory.max)")
 oom_kills=$(awk '$1 == "oom_kill" { print $2 }' "${cgroup}/memory.events" 2>/dev/null)
-dataset_mib=$(du -smL "${data_dir}" | cut -f1)
+dataset_mib=$(du -scmL "${data_dirs[@]}" | tail -1 | cut -f1)
 
 if [ "${exit_code}" -eq 0 ]; then
     outcome="completed"

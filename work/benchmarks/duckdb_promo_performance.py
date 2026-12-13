@@ -16,6 +16,11 @@ time (no schema inference or merging). DuckDB streams through the files and
 spills to disk when its memory limit is reached, instead of loading everything
 at once as the Pandas script does.
 
+Several dataset folders can be read as one history (--data a b): order and
+event ids restart at 1 in every generated dataset, so each folder's ids get a
+prefix (d1-, d2-, ...) and cannot collide. This is how the 3x volume test reads
+history (1x) and history_x2 (2x) together; with one folder nothing is prefixed.
+
 Run by benchmarks/laptop_probe.sh (tool "duckdb"), which measures it.
 """
 
@@ -55,13 +60,31 @@ def sql_list(paths: list[str]) -> str:
     return "[" + ", ".join("'" + p.replace("'", "''") + "'" for p in sorted(paths)) + "]"
 
 
-def build(con: duckdb.DuckDBPyConnection, data: Path) -> None:
+def build(con: duckdb.DuckDBPyConnection, datasets: list[Path]) -> None:
+    data = datasets[0]   # products and the promotion calendar are the same in every dataset
+    prefixes = [f"d{n}-" if len(datasets) > 1 else "" for n in range(1, len(datasets) + 1)]
+    order_reads, event_reads, correction_reads = [], [], []
+    for folder, prefix in zip(datasets, prefixes):
+        order_reads += _order_reads(con, folder, prefix)
+        event_reads.append(_event_reads(folder, prefix))
+        correction_reads.append(f"""
+            SELECT '{prefix}' || order_id AS order_id, line_no, correct_discount_ghs,
+                   reason, raised_on
+            FROM read_csv('{folder}/corrections/finance_corrections.csv', header = true,
+                          columns = {{'order_id': 'VARCHAR', 'line_no': 'INTEGER',
+                                     'correct_discount_ghs': 'DECIMAL(12,2)',
+                                     'reason': 'VARCHAR', 'raised_on': 'DATE'}},
+                          dateformat = '%Y-%m-%d', ignore_errors = true)""")
+    _build(con, data, order_reads, event_reads, correction_reads)
+
+
+def _order_reads(con: duckdb.DuckDBPyConnection, data: Path, prefix: str) -> list[str]:
     order_files = files_by_customer_type(con, str(data / "orders/*/*.parquet"))
     order_reads = []
     for column_type, files in sorted(order_files.items()):
         customer = "customer_id::VARCHAR"
         order_reads.append(f"""
-            SELECT order_id::VARCHAR AS order_id, line_no::INTEGER AS line_no,
+            SELECT '{prefix}' || order_id::VARCHAR AS order_id, line_no::INTEGER AS line_no,
                    {customer} AS customer_id, product_id::INTEGER AS product_id,
                    quantity::INTEGER AS quantity, unit_price_ghs::DECIMAL(12,2) AS unit_price_ghs,
                    discount_ghs::DECIMAL(12,2) AS discount_ghs, promo_code::VARCHAR AS promo_code,
@@ -70,7 +93,27 @@ def build(con: duckdb.DuckDBPyConnection, data: Path) -> None:
                    regexp_extract(filename, 'export_date=(\\d{{4}}-\\d{{2}}-\\d{{2}})', 1)::DATE
                        AS export_date
             FROM read_parquet({sql_list(files)}, filename = true, hive_partitioning = false)""")
+    return order_reads
 
+
+def _event_reads(data: Path, prefix: str) -> str:
+    return f"""
+        SELECT '{prefix}' || event_id::VARCHAR AS event_id, product_id::INTEGER AS product_id,
+               event_type::VARCHAR AS event_type, event_ts::TIMESTAMP AS event_ts,
+               '{prefix}' || order_id::VARCHAR AS order_id, filename AS source_file,
+               regexp_extract(filename, '/clickstream/(.+)/[^/]+$', 1) AS arrival_partition
+        FROM read_parquet('{data}/clickstream/year=*/month=*/*.parquet',
+                          filename = true, hive_partitioning = false)
+        UNION ALL
+        SELECT '{prefix}' || event_id::VARCHAR, product_id::INTEGER, event_type::VARCHAR,
+               timezone('UTC', event_ts::TIMESTAMPTZ), '{prefix}' || order_id::VARCHAR, filename,
+               regexp_extract(filename, '/clickstream/(.+)/[^/]+$', 1)
+        FROM read_parquet('{data}/clickstream/ingest_date=*/*.parquet',
+                          filename = true, hive_partitioning = false)"""
+
+
+def _build(con: duckdb.DuckDBPyConnection, data: Path, order_reads: list[str],
+           event_reads: list[str], correction_reads: list[str]) -> None:
     con.execute(f"""
         CREATE TEMP TABLE products AS
         SELECT product_id::INTEGER AS product_id, category::VARCHAR AS category
@@ -79,19 +122,7 @@ def build(con: duckdb.DuckDBPyConnection, data: Path) -> None:
         CREATE TEMP TABLE vocabulary(raw VARCHAR, canonical VARCHAR);
         INSERT INTO vocabulary VALUES {EVENT_TYPES};
 
-        CREATE TEMP VIEW raw_events AS
-        SELECT event_id::VARCHAR AS event_id, product_id::INTEGER AS product_id,
-               event_type::VARCHAR AS event_type, event_ts::TIMESTAMP AS event_ts,
-               order_id::VARCHAR AS order_id, filename AS source_file,
-               regexp_extract(filename, '/clickstream/(.+)/[^/]+$', 1) AS arrival_partition
-        FROM read_parquet('{data}/clickstream/year=*/month=*/*.parquet',
-                          filename = true, hive_partitioning = false)
-        UNION ALL
-        SELECT event_id::VARCHAR, product_id::INTEGER, event_type::VARCHAR,
-               timezone('UTC', event_ts::TIMESTAMPTZ), order_id::VARCHAR, filename,
-               regexp_extract(filename, '/clickstream/(.+)/[^/]+$', 1)
-        FROM read_parquet('{data}/clickstream/ingest_date=*/*.parquet',
-                          filename = true, hive_partitioning = false);
+        CREATE TEMP VIEW raw_events AS {" UNION ALL ".join(event_reads)};
 
         -- One row per event_id: only ids seen more than once are ranked (ADR-0003).
         CREATE TEMP TABLE repeated_ids AS
@@ -141,11 +172,7 @@ def build(con: duckdb.DuckDBPyConnection, data: Path) -> None:
         CREATE TEMP TABLE corrections AS
         WITH listed AS (
             SELECT DISTINCT order_id, line_no, correct_discount_ghs, reason, raised_on
-            FROM read_csv('{data}/corrections/finance_corrections.csv', header = true,
-                          columns = {{'order_id': 'VARCHAR', 'line_no': 'INTEGER',
-                                     'correct_discount_ghs': 'DECIMAL(12,2)',
-                                     'reason': 'VARCHAR', 'raised_on': 'DATE'}},
-                          dateformat = '%Y-%m-%d', ignore_errors = true)),
+            FROM ({" UNION ALL ".join(correction_reads)})),
         single AS (
             SELECT * FROM listed
             QUALIFY count(DISTINCT correct_discount_ghs) OVER (PARTITION BY order_id, line_no) = 1)
@@ -261,7 +288,8 @@ ORDER BY p.starts_at
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--data", required=True, type=Path, help="dataset folder")
+    parser.add_argument("--data", required=True, type=Path, nargs="+",
+                        help="dataset folder; several are read as one history")
     parser.add_argument("--out", required=True, type=Path, help="CSV to write the result to")
     parser.add_argument("--memory-limit", default="1500MB",
                         help="DuckDB memory limit, below the container's 2 GB (default 1500MB)")

@@ -1,0 +1,3 @@
+2026-12-13 14:09:05  queue started; waiting for any running pipeline job to finish
+2026-12-13 14:14:16  no pipeline job running; starting
+2026-12-13 14:14:16  START generate history_scale2 (scale 2.0)

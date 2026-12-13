@@ -24,6 +24,7 @@ Steps of a rebuild, each logged to lake.kloudkart.pipeline_runs:
     finance_corrections  refuse awkward rows, tag, MERGE, tag (every rebuild)
     promo_performance    every promotion against its baseline, before and after
                          Finance's corrections, each version tagged (every rebuild)
+    daily_category       day-by-category figures for the reprocessed months
 
 Maintenance logs one step per table and checks that it changes no rows and
 loses no tag.
@@ -47,7 +48,8 @@ from datetime import date, timedelta
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from kloudkart import clean, corrections, maintenance, performance, settings, sources, tables
+from kloudkart import (clean, corrections, daily, maintenance, performance, settings, sources,
+                       tables)
 from kloudkart.runlog import RunLog, new_run_id
 
 EXIT_SCHEMA_CONTRACT = 3
@@ -115,15 +117,20 @@ def load_reference(spark: SparkSession, dataset_dir, log: RunLog) -> None:
         check_reconciled("promotions", result["rows_in"], written, 0)
 
 
+def any_month(time_column: str, months: list[date]) -> F.Column:
+    """True for rows whose time falls in any of the given months."""
+    condition = F.lit(False)
+    for month in months:
+        condition = condition | in_window(time_column, month, next_month(month))
+    return condition
+
+
 def rows_in_months(spark: SparkSession, table: str, time_column: str,
                    months: list[date] | None) -> int:
     """Rows a table holds in the given months (all rows when months is None)."""
     frame = spark.table(table)
     if months is not None:
-        condition = F.lit(False)
-        for month in months:
-            condition = condition | in_window(time_column, month, next_month(month))
-        frame = frame.filter(condition)
+        frame = frame.filter(any_month(time_column, months))
     return frame.count()
 
 
@@ -289,6 +296,34 @@ def build_promo_performance(spark: SparkSession, log: RunLog) -> None:
         check_reconciled("promo_performance", promoted, written, 0)
 
 
+def build_daily_category(spark: SparkSession, months: list[date] | None, log: RunLog) -> None:
+    """Day-by-category figures for the reprocessed months (all of them the first time)."""
+    with log.step("daily_category", tables.DAILY_CATEGORY) as result:
+        if months is not None and spark.table(tables.DAILY_CATEGORY).limit(1).count() == 0:
+            months = None   # first run with this table: fill every month once
+        events, lines = spark.table(tables.EVENTS), spark.table(tables.ORDER_LINES)
+        if months is not None:
+            events = events.filter(any_month("event_ts", months))
+            lines = lines.filter(any_month("order_ts", months))
+        figures = daily.build(events, lines).withColumn("built_by_run", F.lit(log.run_id)).cache()
+        totals = figures.agg(F.sum("events"), F.sum("order_lines"), F.count("*")).first()
+        daily.replace_days(figures, months)
+        events_in = rows_in_months(spark, tables.EVENTS, "event_ts", months)
+        lines_in = rows_in_months(spark, tables.ORDER_LINES, "order_ts", months)
+        figures.unpersist()
+        if (totals[0], totals[1]) != (events_in, lines_in):
+            raise ReconciliationError(
+                f"RECONCILIATION FAILED in daily_category: {totals[0]:,} events and "
+                f"{totals[1]:,} order lines summed, but the months hold {events_in:,} and "
+                f"{lines_in:,}")
+        result.update(rows_in=events_in + lines_in, rows_written=totals[2], rows_quarantined=0,
+                      snapshot_id=tables.latest_snapshot(spark, tables.DAILY_CATEGORY)["snapshot_id"],
+                      detail=(f"{totals[2]:,} day-and-category rows from {events_in:,} events "
+                              f"and {lines_in:,} order lines; months: "
+                              + ("all" if months is None else
+                                 ", ".join(m.strftime("%Y-%m") for m in months))))
+
+
 def rebuild(spark: SparkSession, args, contract: sources.ContractResult, log: RunLog) -> None:
     dataset_dir = settings.dataset_path(args.dataset)
     months = None if args.all else [args.month]
@@ -300,6 +335,7 @@ def rebuild(spark: SparkSession, args, contract: sources.ContractResult, log: Ru
     load_order_lines(spark, contract, months, log)
     apply_finance_corrections(spark, dataset_dir, log)
     build_promo_performance(spark, log)
+    build_daily_category(spark, months, log)
 
 
 def maintain(spark: SparkSession, args, log: RunLog) -> None:

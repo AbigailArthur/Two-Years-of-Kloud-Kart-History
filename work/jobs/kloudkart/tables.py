@@ -8,13 +8,16 @@ rollback and audit.
 
 from __future__ import annotations
 
+import os
 from datetime import date
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 CATALOG = "lake"
-NAMESPACE = f"{CATALOG}.kloudkart"
+# A volume test (e.g. the 2x dataset) sets KK_NAMESPACE=kloudkart_x2 so it writes
+# its own tables and never over the real history in lake.kloudkart.
+NAMESPACE = f"{CATALOG}.{os.environ.get('KK_NAMESPACE', 'kloudkart')}"
 
 EVENTS = f"{NAMESPACE}.events"
 ORDER_LINES = f"{NAMESPACE}.order_lines"
@@ -23,6 +26,7 @@ PROMOTIONS = f"{NAMESPACE}.promotions"
 PROMO_PERFORMANCE = f"{NAMESPACE}.promo_performance"
 QUARANTINE = f"{NAMESPACE}.quarantine"
 PIPELINE_RUNS = f"{NAMESPACE}.pipeline_runs"
+DAILY_CATEGORY = f"{NAMESPACE}.daily_category"
 
 # Write settings shared by every table (ADR-0002).
 COMMON_PROPERTIES = {
@@ -88,6 +92,16 @@ DEFINITIONS = {
             view_to_buy DOUBLE, view_to_buy_baseline DOUBLE,
             baseline_days INT, baseline_dates ARRAY<DATE>,
             finance_corrections_applied BOOLEAN, built_by_run STRING""",
+    },
+    DAILY_CATEGORY: {
+        # One row per day and category (kloudkart/daily.py), replaced by month.
+        "columns": """
+            day DATE, category STRING, events BIGINT, views BIGINT, cart_adds BIGINT,
+            purchases BIGINT, searches BIGINT, wishlists BIGINT, order_lines BIGINT,
+            orders BIGINT, gross_revenue_ghs DECIMAL(14,2), net_revenue_ghs DECIMAL(14,2),
+            pending_revenue_ghs DECIMAL(14,2), discount_given_ghs DECIMAL(14,2),
+            built_by_run STRING""",
+        "partitioned_by": "months(day)",
     },
     QUARANTINE: {
         "columns": """

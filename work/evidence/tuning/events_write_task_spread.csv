@@ -1,0 +1,4 @@
+"run_seconds","stage","tasks","task_s_min","task_s_median","task_s_p90","task_s_max","spill_mb_median","spill_mb_max","shuffle_read_mb_median","shuffle_read_mb_max"
+"2171","37","27","8","41","76","79","349","445","364","449"
+"1804","37","28","23","64","84","87","259","428","331","435"
+"1266","38","82","0","15","18","34","84","227","111","243"
