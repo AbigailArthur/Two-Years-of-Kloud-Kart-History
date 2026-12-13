@@ -200,3 +200,59 @@ All reconciliation checks passed: 107,923,388 events in = 107,493,893 kept +
 Of about 120 task-minutes, roughly 85 go on moving whole rows to a join that
 only needs a list of about 430,000 ids. Spark cannot know in advance that the
 list is small, so it shuffles both sides of the join.
+
+### Tuning steps, before and after
+
+Each step was one change (or one pair of changes aimed at the same cost),
+measured on a full rebuild of the history. Every run passed every
+reconciliation check, and after each change the events table was compared with
+the untuned one: same 107,493,893 rows and the same checksum over every column
+of every row (`evidence/tuning/events_fingerprint_*.txt`).
+
+| Run | Change | events step | Full rebuild | Evidence |
+|---|---|---|---|---|
+| 1 | None (untuned) | 1,997 s | 2,181 s (36.4 min) | `history_untuned_stages.csv` |
+| 2 | Broadcast the list of repeated ids; list the 9,199 files on the driver | 1,590 s | 1,822 s (30.4 min) | `history_broadcast_stages.csv` |
+| 3 | Read the raw files once into a working copy; split large months across writers | **1,078 s** | **1,273 s (21.2 min)** | `history_working_copy_stages.csv` |
+| 4 | zstd for shuffle and spill, with the new month and category layout (ADR-0006) | 1,657 s | 2,000 s | `history_rebuild_4_zstd.log` |
+
+**Run 2.** The join with the list of repeated ids no longer shuffles any event
+rows: stages 26, 28 and 45 (7.4 to 7.5 GB written each) and stage 32 (16.5 GB
+read) are gone from the plan, which now shows a broadcast hash join. The
+9,199-task file-listing job (121 s) disappears. The events step still read the
+raw files five times: once to write the table, twice to rank duplicates, once
+to find repeated ids and once to check event types, at 10 to 18 task-minutes
+a pass.
+
+**Run 3.** One pass over the raw files writes a compact working copy (stage 23,
+24 task-minutes); the passes that ranked duplicates fell from 18 and 16
+task-minutes to 2 each. The table write went from 27 tasks to 82, the slowest
+task from 79 s to 34 s and spill per task from 349 MB to 84 MB (median),
+measured per task in `evidence/tuning/events_write_task_spread.csv` and
+explained in ADR-0005.
+
+**Run 4 is not used as evidence.** Three things changed at once: zstd, the first
+full write of the new month and category layout, and the 2x data generator,
+which was started by mistake in the same container for about three minutes
+while the events step ran. Even steps with almost no shuffle slowed (the
+corrections step from 24 s to 51 s), so the run cannot say which change cost
+what. zstd was reverted, since nothing showed it helps. The new layout itself
+changed no value (same row count and checksum).
+
+### One month on its own
+
+`rebuild --month 2026-09` on the full history, after run 3:
+
+| Step | Seconds |
+|---|---|
+| contract and start-up | about 18 |
+| events (5,429,284 rows) | 82 |
+| order_lines (256,672 rows) | 31 |
+| finance_corrections (also filled in 1,884 reasons, once) | 26 |
+| promo_performance (all 74 promotions, twice: before and after corrections) | 45 |
+| **Total** | **202 s**, target 180 s |
+
+It touched only September: the other 23 months of `events` kept their files
+and their layout (`evidence/pipeline_checks/stage6_month_2026-09.txt`). The
+largest single cost that does not shrink with the month is `promo_performance`,
+which re-measures every promotion against the whole history.
