@@ -9,3 +9,23 @@ Kloud Kart history export v2026.09  cohort='cohort_1'  scale=2.0
   2025-05-01  events so far   51,861,818  files     45     304s
   2025-06-01  events so far   59,798,900  files     51     372s
   2025-07-01  events so far   67,660,830  files     57     429s
+  2025-08-01  events so far   75,522,696  files  1,803     474s
+  2025-09-01  events so far   84,089,562  files  4,780     531s
+  2025-10-01  events so far   92,504,615  files  7,661     585s
+  2025-11-01  events so far  101,538,185  files  8,928     635s
+  2025-12-01  events so far  110,983,601  files  8,959     700s
+  2026-01-01  events so far  124,500,657  files  8,992     772s
+  2026-02-01  events so far  133,366,417  files  9,024     818s
+  2026-03-01  events so far  142,223,504  files  9,054     868s
+  2026-04-01  events so far  152,167,142  files  9,086     916s
+  2026-05-01  events so far  162,109,926  files  9,117     968s
+  2026-06-01  events so far  172,515,970  files  9,149   15860s
+  2026-07-01  events so far  182,725,255  files  9,180   15921s
+  2026-08-01  events so far  193,616,480  files  9,212   15977s
+  2026-09-01  events so far  204,599,589  files  9,244   16022s
+  2026-09-30  events so far  215,138,822  files  9,274   16059s
+done in 16,061s: 9,279 Parquet files, 4.13 GB under /home/jovyan/data/history_scale2
+698946d2e755935f2808a801b19f9bb742460a557872f72e604217afcc679cb1  history/reference/products.parquet
+3ce6625145793f2f37a93074f23f8bfe72026033725660cb546e6ccf77807c45  history/reference/promotions.csv
+698946d2e755935f2808a801b19f9bb742460a557872f72e604217afcc679cb1  history_scale2/reference/products.parquet
+3ce6625145793f2f37a93074f23f8bfe72026033725660cb546e6ccf77807c45  history_scale2/reference/promotions.csv
