@@ -1,0 +1,14 @@
+source,kind,days_early_band,count
+events,add_to_cart,2-7 days,2
+events,add_to_cart,over 7 days,104
+events,cart_add,2-7 days,9
+events,cart_add,over 7 days,288
+events,page_view,2-7 days,23
+events,page_view,over 7 days,773
+events,purchase,2-7 days,11
+events,purchase,over 7 days,392
+events,view,1 day,1
+events,view,2-7 days,5
+events,view,over 7 days,256
+order_lines,FREEGIFT,2-7 days,11
+order_lines,FREEGIFT,over 7 days,424

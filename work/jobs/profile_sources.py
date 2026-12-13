@@ -272,6 +272,24 @@ def profile_reference_integrity(out: ProfileWriter, events: DataFrame, lines: Da
             .alias("rows_before_product_launch")))
     out.save("09_product_reference_integrity", rows[0].unionByName(rows[1]))
 
+    # Which rows are dated before their product's launch, and how early?
+    early_events = (events.filter(F.col("product_id").isNotNull())
+                    .join(F.broadcast(known), "product_id")
+                    .filter(F.to_date("event_ts") < F.col("launched_on"))
+                    .select(F.lit("events").alias("source"),
+                            F.col("event_type").alias("kind"),
+                            F.datediff("launched_on", F.to_date("event_ts")).alias("days_early")))
+    early_lines = (lines.join(F.broadcast(known), "product_id")
+                   .filter(F.to_date("order_ts") < F.col("launched_on"))
+                   .select(F.lit("order_lines").alias("source"),
+                           F.coalesce(F.col("promo_code"), F.lit("(none)")).alias("kind"),
+                           F.datediff("launched_on", F.to_date("order_ts")).alias("days_early")))
+    out.save("09b_rows_before_product_launch", early_events.unionByName(early_lines)
+             .withColumn("days_early_band", F.when(F.col("days_early") == 1, "1 day")
+                         .when(F.col("days_early") <= 7, "2-7 days").otherwise("over 7 days"))
+             .groupBy("source", "kind", "days_early_band").count()
+             .orderBy("source", "kind", "days_early_band"))
+
     total_events = events.filter(F.col("product_id").isNotNull()).count()
     out.save("10a_top_products_by_events", events
              .filter(F.col("product_id").isNotNull())
@@ -300,6 +318,21 @@ def profile_order_duplicates(out: ProfileWriter, lines: DataFrame) -> None:
     out.save("11b_order_line_duplicates_by_exports", per_key
              .groupBy("export_dates").agg(F.count("*").alias("order_lines"))
              .orderBy("export_dates"))
+    # What do the second copies carry? Their value is what a sum over every
+    # export would count twice.
+    reexported = (lines.join(per_key.select("order_id", "line_no"), ["order_id", "line_no"])
+                  .withColumn("rank", F.row_number().over(
+                      Window.partitionBy("order_id", "line_no").orderBy(F.desc("export_date"))))
+                  .filter("rank = 1"))
+    out.save("11d_reexported_lines_by_promo_code", reexported
+             .groupBy(F.coalesce(F.col("promo_code"), F.lit("(none)")).alias("promo_code"))
+             .agg(F.count("*").alias("lines"),
+                  F.countDistinct("order_id").alias("orders"),
+                  F.sum(F.col("quantity") * F.col("unit_price_ghs") - F.col("discount_ghs"))
+                  .alias("line_value_ghs"),
+                  F.min(F.to_date("order_ts")).alias("first_order_date"),
+                  F.max(F.to_date("order_ts")).alias("last_order_date"))
+             .orderBy(F.desc("line_value_ghs")))
     # How did the status of the re-exported lines change between the exports?
     w = Window.partitionBy("order_id", "line_no").orderBy("export_date")
     out.save("11c_status_change_on_reexport", lines
