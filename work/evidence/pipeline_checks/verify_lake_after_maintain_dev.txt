@@ -1,0 +1,32 @@
+table_name	name	type
+order_lines	main	BRANCH
+order_lines	finance-corrections-before	TAG
+order_lines	finance-corrections-after	TAG
+promo_performance	main	BRANCH
+promo_performance	finance-corrections-before	TAG
+promo_performance	finance-corrections-after	TAG
+version	value
+order_lines before	0.00
+order_lines after	2209.00
+promo net revenue before	21824.59
+promo net revenue after	20128.09
+source	reason	records
+events	duplicate_event	8242
+finance_corrections	duplicate_correction	2
+finance_corrections	order_line_not_found	5
+order_lines	superseded_by_later_export	4296
+baseline_days	promotions
+3	1
+4	1
+5	3
+6	16
+7	23
+8	30
+step	status	rows_in	rows_written	rows_quarantined	detail
+maintain: events	succeeded	2156831	2156831	0	data files 25 -> 25 (rewritten 0); snapshots 5 -> 5; expired data files 0; orphan files removed 0; refs kept: main
+maintain: order_lines	succeeded	101727	101727	0	data files 24 -> 24 (rewritten 0); snapshots 5 -> 5; expired data files 0; orphan files removed 0; refs kept: finance-corrections-after, finance-corrections-bef
+maintain: products	succeeded	1200	1200	0	data files 1 -> 1 (rewritten 0); snapshots 5 -> 5; expired data files 0; orphan files removed 0; refs kept: main
+maintain: promotions	succeeded	74	74	0	data files 1 -> 1 (rewritten 0); snapshots 5 -> 5; expired data files 0; orphan files removed 0; refs kept: main
+maintain: promo_performance	succeeded	74	74	0	data files 1 -> 1 (rewritten 0); snapshots 2 -> 2; expired data files 0; orphan files removed 0; refs kept: finance-corrections-after, finance-corrections-befor
+maintain: quarantine	succeeded	12545	12545	0	data files 1 -> 1 (rewritten 0); snapshots 5 -> 5; expired data files 0; orphan files removed 0; refs kept: main
+maintain: pipeline_runs	succeeded	73	73	0	data files 8 -> 1 (rewritten 8); snapshots 14 -> 7; expired data files 66; orphan files removed 0; refs kept: main

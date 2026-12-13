@@ -1,0 +1,20 @@
+table_name	name	type
+order_lines	main	BRANCH
+order_lines	finance-corrections-before	TAG
+order_lines	finance-corrections-after	TAG
+promo_performance	main	BRANCH
+promo_performance	finance-corrections-before	TAG
+promo_performance	finance-corrections-after	TAG
+version	fs2603a_app_discount
+order_lines before	0.00
+order_lines after	2209.00
+promo_performance before	21824.59
+promo_performance after	20128.09
+step	rows_in	rows_written	detail
+maintain: events	2156831	2156831	data files 25 -> 25 (rewritten 0); snapshots 12 -> 5; expired data files 55; orphan files removed 0; refs kept: main
+maintain: order_lines	101727	101727	data files 24 -> 24 (rewritten 0); snapshots 15 -> 5; expired data files 79; orphan files removed 0; refs kept: finance-corrections-after, finance-corrections-before, main
+maintain: products	1200	1200	data files 1 -> 1 (rewritten 0); snapshots 6 -> 5; expired data files 1; orphan files removed 0; refs kept: main
+maintain: promotions	74	74	data files 1 -> 1 (rewritten 0); snapshots 6 -> 5; expired data files 1; orphan files removed 0; refs kept: main
+maintain: promo_performance	74	74	data files 1 -> 1 (rewritten 0); snapshots 2 -> 2; expired data files 0; orphan files removed 0; refs kept: finance-corrections-after, finance-corrections-before, main
+maintain: quarantine	12545	12545	data files 8 -> 1 (rewritten 8); snapshots 56 -> 5; expired data files 32; orphan files removed 0; refs kept: main
+maintain: pipeline_runs	66	66	data files 66 -> 1 (rewritten 66); snapshots 66 -> 7; expired data files 0; orphan files removed 0; refs kept: main

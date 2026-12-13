@@ -10,6 +10,10 @@
     # test against the small development copy
     ... pipeline.py rebuild --all --dataset dev
 
+    # compact files, expire old snapshots (tags are kept), remove orphan files
+    ... pipeline.py maintain            (--dry-run lists orphan files without deleting;
+                                         --keep-days N changes the 7-day snapshot window)
+
 Steps of a rebuild, each logged to lake.kloudkart.pipeline_runs:
 
     contract    every source file matches a known layout (else stop, exit 3)
@@ -19,6 +23,9 @@ Steps of a rebuild, each logged to lake.kloudkart.pipeline_runs:
     finance_corrections  refuse awkward rows, tag, MERGE, tag (every rebuild)
     promo_performance    every promotion against its baseline, before and after
                          Finance's corrections, each version tagged (every rebuild)
+
+Maintenance logs one step per table and checks that it changes no rows and
+loses no tag.
 
 Every step checks that rows in = rows written + rows quarantined; any
 difference stops the run (exit 4). An unknown value in a known column stops
@@ -38,7 +45,7 @@ from datetime import date, timedelta
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from kloudkart import clean, corrections, performance, settings, sources, tables
+from kloudkart import clean, corrections, maintenance, performance, settings, sources, tables
 from kloudkart.runlog import RunLog, new_run_id
 
 EXIT_SCHEMA_CONTRACT = 3
@@ -273,6 +280,31 @@ def rebuild(spark: SparkSession, args, contract: sources.ContractResult, log: Ru
     build_promo_performance(spark, log)
 
 
+def maintain(spark: SparkSession, args, log: RunLog) -> None:
+    """Compact, expire and clean every curated table, one logged step each."""
+    now = maintenance.utc_now()
+    for table in tables.DEFINITIONS:
+        with log.step(f"maintain: {table.rsplit('.', 1)[1]}", table) as result:
+            before = maintenance.table_state(spark, table)
+            compacted = maintenance.compact(spark, table)
+            expired = maintenance.expire(spark, table, now, args.keep_days)
+            orphans = maintenance.remove_orphans(spark, table, now, args.dry_run)
+            after = maintenance.table_state(spark, table)
+            if after["refs"] != before["refs"]:
+                raise ReconciliationError(f"MAINTENANCE FAILED on {table}: refs were "
+                                          f"{before['refs']}, now {after['refs']}")
+            result.update(
+                rows_in=before["rows"], rows_written=after["rows"], rows_quarantined=0,
+                snapshot_id=tables.latest_snapshot(spark, table)["snapshot_id"],
+                detail=(f"data files {before['files']} -> {after['files']} "
+                        f"(rewritten {compacted.get('rewritten_data_files_count', 0)}); "
+                        f"snapshots {before['snapshots']} -> {after['snapshots']}; "
+                        f"expired data files {expired.get('deleted_data_files_count', 0)}; "
+                        f"orphan files {'found' if args.dry_run else 'removed'} {orphans}; "
+                        f"refs kept: {', '.join(after['refs'])}"))
+            check_reconciled(f"maintain {table}", before["rows"], after["rows"], 0)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -282,28 +314,44 @@ def main() -> int:
     scope.add_argument("--month", type=parse_month, help="one month, e.g. 2026-03")
     rebuild_parser.add_argument("--dataset", default="history",
                                 help="folder under /home/jovyan/data (default: history)")
+    maintain_parser = commands.add_parser("maintain", help="compact, expire snapshots, "
+                                                           "remove orphan files")
+    maintain_parser.add_argument("--dry-run", action="store_true",
+                                 help="list orphan files without deleting them")
+    maintain_parser.add_argument("--keep-days", type=int, default=maintenance.KEEP_DAYS,
+                                 help=f"expire snapshots older than this many days "
+                                      f"(default {maintenance.KEEP_DAYS}); the last "
+                                      f"{maintenance.KEEP_LAST} and every tagged one are kept")
     args = parser.parse_args()
 
     started = time.time()
     run_id = new_run_id()
-    scope_text = "all" if args.all else args.month.strftime("%Y-%m")
-    print(f"run {run_id}: {args.command} {scope_text} from dataset '{args.dataset}'", flush=True)
-
-    try:
-        contract = sources.require_contract(settings.dataset_path(args.dataset))
-    except sources.SchemaContractError as error:
-        print(error, file=sys.stderr)
-        return EXIT_SCHEMA_CONTRACT
+    if args.command == "maintain":
+        scope_text = (f"all tables, keep {args.keep_days} days"
+                      + (", dry run" if args.dry_run else ""))
+        print(f"run {run_id}: maintain {scope_text}", flush=True)
+    else:
+        scope_text = "all" if args.all else args.month.strftime("%Y-%m")
+        print(f"run {run_id}: {args.command} {scope_text} from dataset '{args.dataset}'",
+              flush=True)
+        try:
+            contract = sources.require_contract(settings.dataset_path(args.dataset))
+        except sources.SchemaContractError as error:
+            print(error, file=sys.stderr)
+            return EXIT_SCHEMA_CONTRACT
 
     spark = settings.build_session(f"pipeline_{args.command}_{scope_text}")
     tables.ensure_tables(spark)
     log = RunLog(spark, run_id, args.command, scope_text)
     try:
-        with log.step("contract") as result:
-            result["rows_in"] = sum(contract.rows_by_layout.values())
-            result["detail"] = "; ".join(f"{name}: {len(files)} files"
-                                         for name, files in contract.files_by_layout.items())
-        rebuild(spark, args, contract, log)
+        if args.command == "maintain":
+            maintain(spark, args, log)
+        else:
+            with log.step("contract") as result:
+                result["rows_in"] = sum(contract.rows_by_layout.values())
+                result["detail"] = "; ".join(f"{name}: {len(files)} files"
+                                             for name, files in contract.files_by_layout.items())
+            rebuild(spark, args, contract, log)
     except clean.ValueContractError as error:
         print(error, file=sys.stderr)
         return EXIT_VALUE_CONTRACT
