@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Kloud Kart history pipeline: the one entry point.
+
+    # rebuild every curated table from the exports
+    docker compose exec spark spark-submit --driver-memory 3g /home/jovyan/work/jobs/pipeline.py rebuild --all
+
+    # reprocess one month only; other months are not touched
+    docker compose exec spark spark-submit --driver-memory 3g /home/jovyan/work/jobs/pipeline.py rebuild --month 2026-03
+
+    # test against the small development copy
+    ... pipeline.py rebuild --all --dataset dev
+
+Steps of a rebuild, each logged to lake.kloudkart.pipeline_runs:
+
+    contract    every source file matches a known layout (else stop, exit 3)
+    reference   products and promotions (--all only)
+    events      clean, remove duplicate copies, replace the month(s)
+    order_lines latest export, one-hour fix, replace the month(s)
+
+Every step checks that rows in = rows written + rows quarantined; any
+difference stops the run (exit 4). An unknown value in a known column stops
+it too (exit 5). Built-in Spark functions only; no Python UDFs.
+
+--driver-memory 3g leaves room in the 6 GiB container for memory Java uses
+outside its heap; see the header of profile_sources.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from datetime import date, timedelta
+
+from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import functions as F
+
+from kloudkart import clean, settings, sources, tables
+from kloudkart.runlog import RunLog, new_run_id
+
+EXIT_SCHEMA_CONTRACT = 3
+EXIT_RECONCILIATION = 4
+EXIT_VALUE_CONTRACT = 5
+
+# A month's orders can carry recorded times up to a day either side of it (the
+# one-hour shift moves late orders past midnight), and their purchase events
+# come shortly before them. These margins widen the reads so that no order or
+# purchase near a month boundary is missed; rows are then cut to the month.
+ORDER_READ_MARGIN = timedelta(days=1)
+PURCHASE_READ_MARGIN = timedelta(days=2)
+
+
+class ReconciliationError(RuntimeError):
+    """Rows in do not equal rows written plus rows quarantined."""
+
+
+def parse_month(text: str) -> date:
+    try:
+        year, month = (int(part) for part in text.split("-"))
+        return date(year, month, 1)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"month must look like 2026-03, got {text!r}") from error
+
+
+def next_month(month: date) -> date:
+    return tables.month_range(month)[1]
+
+
+def in_window(column: str, start: date, end: date) -> F.Column:
+    col = F.col(column).cast("timestamp")
+    return (col >= F.lit(start).cast("timestamp")) & (col < F.lit(end).cast("timestamp"))
+
+
+def check_reconciled(step: str, rows_in: int, written: int, quarantined: int) -> None:
+    if rows_in != written + quarantined:
+        raise ReconciliationError(
+            f"RECONCILIATION FAILED in {step}: {rows_in:,} rows in, but {written:,} written "
+            f"+ {quarantined:,} quarantined = {written + quarantined:,}")
+
+
+def load_reference(spark: SparkSession, dataset_dir, log: RunLog) -> None:
+    with log.step("reference: products", tables.PRODUCTS) as result:
+        products = sources.read_products(spark, dataset_dir)
+        tables.replace_all(products, tables.PRODUCTS)
+        written = spark.table(tables.PRODUCTS).count()
+        result.update(rows_in=products.count(), rows_written=written, rows_quarantined=0,
+                      snapshot_id=tables.latest_snapshot(spark, tables.PRODUCTS)["snapshot_id"])
+        check_reconciled("products", result["rows_in"], written, 0)
+
+    with log.step("reference: promotions", tables.PROMOTIONS) as result:
+        raw = sources.read_promotions(spark, dataset_dir).cache()
+        malformed = raw.filter(F.col("_corrupt_record").isNotNull()).count()
+        if malformed:
+            raise clean.ValueContractError(f"{malformed} promotion line(s) do not fit the schema")
+        promotions = raw.select(
+            "promo_code", "promo_name", "category", "hero_product_id", "discount_pct",
+            F.col("starts_at_local").cast("timestamp").alias("starts_at"),
+            F.col("ends_at_local").cast("timestamp").alias("ends_at"))
+        tables.replace_all(promotions, tables.PROMOTIONS)
+        written = spark.table(tables.PROMOTIONS).count()
+        result.update(rows_in=raw.count(), rows_written=written, rows_quarantined=0,
+                      snapshot_id=tables.latest_snapshot(spark, tables.PROMOTIONS)["snapshot_id"])
+        check_reconciled("promotions", result["rows_in"], written, 0)
+
+
+def rows_in_months(spark: SparkSession, table: str, time_column: str,
+                   months: list[date] | None) -> int:
+    """Rows a table holds in the given months (all rows when months is None)."""
+    frame = spark.table(table)
+    if months is not None:
+        condition = F.lit(False)
+        for month in months:
+            condition = condition | in_window(time_column, month, next_month(month))
+        frame = frame.filter(condition)
+    return frame.count()
+
+
+def quarantined_by_run(spark: SparkSession, run_id: str, source: str) -> int:
+    return (spark.table(tables.QUARANTINE)
+            .filter((F.col("run_id") == run_id) & (F.col("source") == source)).count())
+
+
+def stamp_quarantine(records: DataFrame, run_id: str) -> DataFrame:
+    return records.select(F.lit(run_id).alias("run_id"), *clean.QUARANTINE_COLUMNS,
+                          F.current_timestamp().alias("quarantined_at"))
+
+
+def load_events(spark: SparkSession, contract: sources.ContractResult,
+                months: list[date] | None, log: RunLog) -> None:
+    with log.step("events", tables.EVENTS) as result:
+        if months is None:
+            raw = sources.read_events(spark, contract)
+            rows_in = (contract.rows_by_layout["clickstream_legacy"]
+                       + contract.rows_by_layout["clickstream_platform"])
+        else:
+            # A month's events arrive in its own folders or the next month's.
+            arrival = {m for month in months for m in (month, next_month(month))}
+            raw = sources.read_events(spark, contract, arrival)
+            condition = F.lit(False)
+            for month in months:
+                condition = condition | in_window("event_ts", month, next_month(month))
+            raw = raw.filter(condition)
+            rows_in = raw.count()
+        products = spark.table(tables.PRODUCTS)
+        curated, quarantine = clean.clean_events(raw, products)
+        tables.replace_months(curated, tables.EVENTS, "event_ts", months)
+        snapshot_id = tables.latest_snapshot(spark, tables.EVENTS)["snapshot_id"]
+        tables.replace_quarantine(spark, stamp_quarantine(quarantine, log.run_id),
+                                  ["events"], months)
+        written = rows_in_months(spark, tables.EVENTS, "event_ts", months)
+        quarantined = quarantined_by_run(spark, log.run_id, "events")
+        result.update(rows_in=rows_in, rows_written=written,
+                      rows_quarantined=quarantined, snapshot_id=snapshot_id)
+        check_reconciled("events", rows_in, written, quarantined)
+
+
+def load_order_lines(spark: SparkSession, contract: sources.ContractResult,
+                     months: list[date] | None, log: RunLog) -> None:
+    with log.step("order_lines", tables.ORDER_LINES) as result:
+        raw = sources.read_order_lines(spark, contract)
+        purchases = spark.table(tables.EVENTS).filter(F.col("event_type") == "purchase")
+        if months is not None:
+            read_window = F.lit(False)
+            purchase_window = F.lit(False)
+            for month in months:
+                start, end = month, next_month(month)
+                read_window = read_window | in_window(
+                    "order_ts", start - ORDER_READ_MARGIN, end + ORDER_READ_MARGIN)
+                purchase_window = purchase_window | in_window(
+                    "event_ts", start - PURCHASE_READ_MARGIN, end + PURCHASE_READ_MARGIN)
+            raw = raw.filter(read_window)
+            purchases = purchases.filter(purchase_window)
+        products = spark.table(tables.PRODUCTS)
+        curated, quarantine = clean.clean_order_lines(raw, products, purchases)
+        if months is None:
+            rows_in = (contract.rows_by_layout["orders_legacy"]
+                       + contract.rows_by_layout["orders_platform"])
+        else:
+            # Keep only lines whose corrected time falls in the month(s).
+            in_scope = F.lit(False)
+            for month in months:
+                in_scope = in_scope | in_window("order_ts", month, next_month(month))
+            curated = curated.filter(in_scope).cache()
+            quarantine = quarantine.filter(F.col("month").isin(months)).cache()
+            rows_in = curated.count() + quarantine.count()
+        tables.replace_months(curated, tables.ORDER_LINES, "order_ts", months)
+        snapshot_id = tables.latest_snapshot(spark, tables.ORDER_LINES)["snapshot_id"]
+        tables.replace_quarantine(spark, stamp_quarantine(quarantine, log.run_id),
+                                  ["order_lines"], months)
+        written = rows_in_months(spark, tables.ORDER_LINES, "order_ts", months)
+        quarantined = quarantined_by_run(spark, log.run_id, "order_lines")
+        result.update(rows_in=rows_in, rows_written=written,
+                      rows_quarantined=quarantined, snapshot_id=snapshot_id)
+        check_reconciled("order_lines", rows_in, written, quarantined)
+
+
+def rebuild(spark: SparkSession, args, contract: sources.ContractResult, log: RunLog) -> None:
+    dataset_dir = settings.dataset_path(args.dataset)
+    months = None if args.all else [args.month]
+    if months is None:
+        load_reference(spark, dataset_dir, log)
+    elif spark.table(tables.PRODUCTS).limit(1).count() == 0:
+        raise RuntimeError("the curated tables are empty: run 'rebuild --all' once first")
+    load_events(spark, contract, months, log)
+    load_order_lines(spark, contract, months, log)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    rebuild_parser = commands.add_parser("rebuild", help="rebuild curated tables from the exports")
+    scope = rebuild_parser.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--all", action="store_true", help="every month")
+    scope.add_argument("--month", type=parse_month, help="one month, e.g. 2026-03")
+    rebuild_parser.add_argument("--dataset", default="history",
+                                help="folder under /home/jovyan/data (default: history)")
+    args = parser.parse_args()
+
+    started = time.time()
+    run_id = new_run_id()
+    scope_text = "all" if args.all else args.month.strftime("%Y-%m")
+    print(f"run {run_id}: {args.command} {scope_text} from dataset '{args.dataset}'", flush=True)
+
+    try:
+        contract = sources.require_contract(settings.dataset_path(args.dataset))
+    except sources.SchemaContractError as error:
+        print(error, file=sys.stderr)
+        return EXIT_SCHEMA_CONTRACT
+
+    spark = settings.build_session(f"pipeline_{args.command}_{scope_text}")
+    tables.ensure_tables(spark)
+    log = RunLog(spark, run_id, args.command, scope_text)
+    try:
+        with log.step("contract") as result:
+            result["rows_in"] = sum(contract.rows_by_layout.values())
+            result["detail"] = "; ".join(f"{name}: {len(files)} files"
+                                         for name, files in contract.files_by_layout.items())
+        rebuild(spark, args, contract, log)
+    except clean.ValueContractError as error:
+        print(error, file=sys.stderr)
+        return EXIT_VALUE_CONTRACT
+    except ReconciliationError as error:
+        print(error, file=sys.stderr)
+        return EXIT_RECONCILIATION
+    finally:
+        print(f"run {run_id} ended after {time.time() - started:.0f}s", flush=True)
+    spark.stop()
+    print(f"run {run_id} succeeded")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

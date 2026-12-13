@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -45,6 +46,7 @@ class SourceFile:
 @dataclass
 class ContractResult:
     files_by_layout: dict[str, list[SourceFile]] = field(default_factory=lambda: defaultdict(list))
+    rows_by_layout: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     violations: list[str] = field(default_factory=list)
 
     @property
@@ -52,10 +54,16 @@ class ContractResult:
         return not self.violations
 
 
+def read_footer(path: Path) -> tuple[dict[str, str], int]:
+    """(column name -> type name, row count), read from the Parquet footer only."""
+    with pq.ParquetFile(path) as parquet_file:
+        columns = {f.name: str(f.type) for f in parquet_file.schema_arrow}
+        return columns, parquet_file.metadata.num_rows
+
+
 def footer_columns(path: Path) -> dict[str, str]:
     """Column name -> type name, read from the Parquet footer only."""
-    with pq.ParquetFile(path) as parquet_file:
-        return {f.name: str(f.type) for f in parquet_file.schema_arrow}
+    return read_footer(path)[0]
 
 
 def describe_difference(expected: dict[str, str], found: dict[str, str]) -> str:
@@ -100,10 +108,11 @@ def check_contract(dataset_dir: Path) -> ContractResult:
         if not allowed:
             problems[f"folder '{item.partition}' matches no known layout"].append(str(item.path))
             continue
-        found = footer_columns(item.path)
+        found, rows = read_footer(item.path)
         matches = [layout for layout in allowed if schemas.expected_columns(layout) == found]
         if len(matches) == 1:
             result.files_by_layout[matches[0].name].append(item)
+            result.rows_by_layout[matches[0].name] += rows
             continue
         if len(matches) > 1:  # would mean two declared layouts are identical
             problems["matches more than one layout: " + ", ".join(m.name for m in matches)
@@ -194,22 +203,50 @@ def _arrival_partition() -> F.Column:
     return F.regexp_extract("source_file", r"/clickstream/(.+)/[^/]+$", 1)
 
 
-def read_events(spark: SparkSession, contract: ContractResult) -> DataFrame:
-    """Every clickstream row from both storefronts, with lineage columns."""
-    legacy = read_layout(spark, schemas.CLICKSTREAM_LEGACY,
-                         contract.files_by_layout[schemas.CLICKSTREAM_LEGACY.name])
-    platform = read_layout(spark, schemas.CLICKSTREAM_PLATFORM,
-                           contract.files_by_layout[schemas.CLICKSTREAM_PLATFORM.name])
-    legacy = (legacy
-              .withColumn("event_ts", F.col("event_ts").cast("timestamp"))
-              .withColumn("price_pesewas", F.lit(None).cast("long"))
-              .withColumn("app_version", F.lit(None).cast("string")))
-    platform = platform.withColumn("price_ghs", F.lit(None).cast("double"))
-    columns = ["event_id", "session_id", "customer_id", "product_id", "event_type",
-               "event_ts", "price_ghs", "price_pesewas", "device", "city", "referrer",
-               "order_id", "app_version", "source_file", "source_layout"]
-    return (legacy.select(columns).unionByName(platform.select(columns))
-            .withColumn("arrival_partition", _arrival_partition()))
+EVENT_COLUMNS = ["event_id", "session_id", "customer_id", "product_id", "event_type",
+                 "event_ts", "price_ghs", "price_pesewas", "device", "city", "referrer",
+                 "order_id", "app_version", "source_file", "source_layout"]
+
+
+def arrival_month(item: SourceFile) -> date:
+    """First day of the month a clickstream file arrived in, from its folder name."""
+    found = re.match(r"^year=(\d{4})/month=(\d{2})$", item.partition)
+    if found:
+        return date(int(found.group(1)), int(found.group(2)), 1)
+    found = re.match(r"^ingest_date=(\d{4})-(\d{2})-\d{2}$", item.partition)
+    if found:
+        return date(int(found.group(1)), int(found.group(2)), 1)
+    raise SchemaContractError(f"cannot tell the arrival month of {item.path}")
+
+
+def read_events(spark: SparkSession, contract: ContractResult,
+                arrival_months: set[date] | None = None) -> DataFrame:
+    """Clickstream rows from both storefronts, with lineage columns.
+
+    arrival_months limits the read to files that arrived in those months (each
+    given as its first day); None reads every file.
+    """
+    frames = []
+    for layout in (schemas.CLICKSTREAM_LEGACY, schemas.CLICKSTREAM_PLATFORM):
+        files = [item for item in contract.files_by_layout[layout.name]
+                 if arrival_months is None or arrival_month(item) in arrival_months]
+        if not files:
+            continue
+        frame = read_layout(spark, layout, files)
+        if layout is schemas.CLICKSTREAM_LEGACY:
+            frame = (frame
+                     .withColumn("event_ts", F.col("event_ts").cast("timestamp"))
+                     .withColumn("price_pesewas", F.lit(None).cast("long"))
+                     .withColumn("app_version", F.lit(None).cast("string")))
+        else:
+            frame = frame.withColumn("price_ghs", F.lit(None).cast("double"))
+        frames.append(frame.select(EVENT_COLUMNS))
+    if not frames:
+        raise ValueError(f"no clickstream files arrived in {sorted(arrival_months or [])}")
+    events = frames[0]
+    for frame in frames[1:]:
+        events = events.unionByName(frame)
+    return events.withColumn("arrival_partition", _arrival_partition())
 
 
 def read_order_lines(spark: SparkSession, contract: ContractResult) -> DataFrame:
