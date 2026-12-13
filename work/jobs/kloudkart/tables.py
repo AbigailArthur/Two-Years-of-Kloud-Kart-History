@@ -111,10 +111,15 @@ def ensure_tables(spark: SparkSession) -> None:
         spark.sql(f"CREATE TABLE IF NOT EXISTS {table} ({spec['columns']}) "
                   f"USING iceberg {partition} TBLPROPERTIES ({properties})")
         if "write_order" in spec:
-            # Rows of one month go to one writer, sorted by time within each
-            # file, so a time-window query can skip files by their min/max.
+            # Rows are grouped by month and sorted by time within each file,
+            # so a time-window query can skip files by their min/max. A month
+            # bigger than about 128 MB is split across several writers instead
+            # of one task that sorts it all and spills to disk (measured in
+            # runtime_report.md, section 2).
             spark.sql(f"ALTER TABLE {table} WRITE DISTRIBUTED BY PARTITION "
                       f"LOCALLY ORDERED BY {spec['write_order']}")
+            spark.sql(f"ALTER TABLE {table} SET TBLPROPERTIES "
+                      f"('write.spark.advisory-partition-size-bytes' = '{128 * 1024 * 1024}')")
 
 
 def month_range(month: date) -> tuple[date, date]:

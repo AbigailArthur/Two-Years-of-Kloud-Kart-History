@@ -82,10 +82,14 @@ def clean_events(raw: DataFrame, products: DataFrame) -> tuple[DataFrame, DataFr
     _require_known_values(raw, "event_type", EVENT_TYPE_MAP, "event types")
 
     # Duplicates are rare (0.4%), so only ids seen more than once are ranked;
-    # the other 99.6% of rows skip the sort entirely.
+    # the other 99.6% of rows skip the sort entirely. The list of repeated ids
+    # is small (about 430,000 on the full history), so it is kept in memory and
+    # broadcast: the 108 million events are then matched against it where they
+    # are read, instead of all being shuffled across disk to meet it (measured
+    # in runtime_report.md: this join was most of the events step).
     repeated_ids = (raw.groupBy("event_id").count().filter("count > 1")
-                    .select("event_id", F.lit(True).alias("is_repeated")))
-    tagged = raw.join(repeated_ids, "event_id", "left")
+                    .select("event_id", F.lit(True).alias("is_repeated"))).cache()
+    tagged = raw.join(F.broadcast(repeated_ids), "event_id", "left")
     first_arrival = Window.partitionBy("event_id").orderBy("arrival_partition", "source_file")
     fingerprint = F.xxhash64(*EVENT_BUSINESS_COLUMNS)
     ranked = (tagged.filter(F.col("is_repeated"))

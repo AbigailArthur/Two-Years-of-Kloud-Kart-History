@@ -38,6 +38,7 @@ outside its heap; see the header of profile_sources.py.
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 import time
 from datetime import date, timedelta
@@ -135,11 +136,26 @@ def stamp_quarantine(records: DataFrame, run_id: str) -> DataFrame:
                           F.current_timestamp().alias("quarantined_at"))
 
 
+def working_copy(spark: SparkSession, frame: DataFrame, name: str) -> DataFrame:
+    """Read raw rows once into a compact copy in scratch, and use the copy from then on.
+
+    The events step reads its input several times (find repeated ids, rank
+    them, write the table, write the quarantine). Each pass over the 9,199
+    small clickstream files cost 10 to 18 task-minutes on the full history,
+    mostly opening files (runtime_report.md, section 2). The copy is a few
+    hundred files with the same explicit schema; the raw exports are never
+    touched. It is replaced on every run and deleted when the step ends.
+    """
+    path = settings.SCRATCH_ROOT / "pipeline" / name
+    frame.write.mode("overwrite").parquet(str(path))
+    return spark.read.schema(frame.schema).parquet(str(path))
+
+
 def load_events(spark: SparkSession, contract: sources.ContractResult,
                 months: list[date] | None, log: RunLog) -> None:
     with log.step("events", tables.EVENTS) as result:
         if months is None:
-            raw = sources.read_events(spark, contract)
+            raw = working_copy(spark, sources.read_events(spark, contract), "events_raw")
             rows_in = (contract.rows_by_layout["clickstream_legacy"]
                        + contract.rows_by_layout["clickstream_platform"])
         else:
@@ -149,7 +165,7 @@ def load_events(spark: SparkSession, contract: sources.ContractResult,
             condition = F.lit(False)
             for month in months:
                 condition = condition | in_window("event_ts", month, next_month(month))
-            raw = raw.filter(condition)
+            raw = working_copy(spark, raw.filter(condition), "events_raw")
             rows_in = raw.count()
         products = spark.table(tables.PRODUCTS)
         curated, quarantine = clean.clean_events(raw, products)
@@ -162,6 +178,7 @@ def load_events(spark: SparkSession, contract: sources.ContractResult,
         result.update(rows_in=rows_in, rows_written=written,
                       rows_quarantined=quarantined, snapshot_id=snapshot_id)
         check_reconciled("events", rows_in, written, quarantined)
+    shutil.rmtree(settings.SCRATCH_ROOT / "pipeline" / "events_raw", ignore_errors=True)
 
 
 def load_order_lines(spark: SparkSession, contract: sources.ContractResult,

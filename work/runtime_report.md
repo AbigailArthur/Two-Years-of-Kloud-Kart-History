@@ -41,7 +41,7 @@ Row counts for each dataset come from `evidence/source_exports_audit/<dataset>_t
 ### Method
 
 Each dataset was run once in a fresh container with
-`benchmarks/pandas_baseline_probe.sh`. `dev` and `history` were run twice to
+`benchmarks/laptop_probe.sh`. `dev` and `history` were run twice to
 check repeatability. The wrapper overrides only the container's start command
 so that it can measure the run; the memory and CPU limits and the read-only
 mounts are those of the Compose service. It records:
@@ -55,7 +55,7 @@ mounts are those of the Compose service. It records:
 Command, from the repository root in PowerShell:
 
 ```powershell
-docker compose --profile baseline run --rm --entrypoint bash pandas /home/jovyan/work/benchmarks/pandas_baseline_probe.sh <dataset>
+docker compose --profile baseline run --rm --entrypoint bash pandas /home/jovyan/work/benchmarks/laptop_probe.sh <dataset>
 ```
 
 ### Results
@@ -131,3 +131,72 @@ and both full-history runs were killed at the same step.
   not a correct report; its logic is reviewed in `data_findings.md`.
 - Peak memory is for the whole container, which includes the small measuring
   loop (a shell and `awk` once per second, a few MiB).
+
+## 2. The Spark pipeline on the full history
+
+### Question
+
+How long does a full rebuild of the curated lake take, against the target of
+under 20 minutes, and where does the time go?
+
+### Setup
+
+| Item | Value |
+|---|---|
+| Container | Compose service `spark`: 6 GiB memory, 4 CPUs (`cpu.max` 400000 100000, checked) |
+| Spark | 4.1.2 in local mode (driver and executors in one JVM), Iceberg 1.11.0 |
+| Driver memory | 3 GiB (`--driver-memory 3g`). The 4 GiB in `spark-defaults.conf` left too little room for Python and off-heap memory: a profiling run at 4 GiB was killed by the kernel (`evidence/data_profile/history/history_run_attempt2_oom.log`) |
+| Dataset | `history`, cohort `cohort_1`, scale 1.0: 113,233,678 raw rows in 9,255 files (2.16 GB) |
+| Spark settings | Defaults (adaptive query execution on, 200 shuffle partitions), except where a change below says otherwise |
+
+### Method
+
+The whole pipeline was run once per configuration:
+
+```powershell
+docker compose exec spark spark-submit --driver-memory 3g /home/jovyan/work/jobs/pipeline.py rebuild --all --dataset history
+```
+
+- Step times come from the pipeline's own run log (table
+  `lake.kloudkart.pipeline_runs`, and the job log in `evidence/pipeline_runs/`).
+- Stage-level figures come from Spark's event log, read through the history
+  server's REST API (`/api/v1/applications/<id>/stages`), saved as CSV in
+  `evidence/tuning/`. `task_minutes` is the CPU time all tasks of a stage
+  spent; stages can overlap, so their wall-clock seconds do not add up.
+- Every run must pass the pipeline's reconciliation checks (rows in = rows
+  written + rows quarantined), and a tuned run must produce the same events
+  table as the untuned one: same row count and same checksum over every
+  column of every row (`xxhash64`), compared by Iceberg time travel.
+
+### Results: untuned (run `20261213T090347Z-14cd5a`)
+
+Evidence: `evidence/pipeline_runs/history_rebuild_1_untuned.log`,
+`evidence/tuning/history_untuned_stages.csv`.
+
+| Step | Seconds | Share |
+|---|---|---|
+| contract and reference tables | 17 | 1% |
+| **events** | **1,997** | **92%** |
+| order_lines | 81 | 4% |
+| finance_corrections | 20 | 1% |
+| promo_performance | 43 | 2% |
+| **Total** | **2,181 (36.4 min)** | target: under 1,200 |
+
+All reconciliation checks passed: 107,923,388 events in = 107,493,893 kept +
+429,495 duplicates quarantined; 5,310,290 order lines in = 5,089,479 kept +
+220,811 superseded; 1,891 corrections in = 1,884 applied + 7 quarantined.
+
+### Why: the events step, stage by stage
+
+| Stages | What they do | Task-minutes | Data moved |
+|---|---|---|---|
+| 26, 28, 45 | Shuffle all 108 million full event rows to join them with the list of repeated ids (45 repeats it for the quarantine) | 48 | 7.4–7.5 GB written each |
+| 32 | Read those shuffles back for the join | 33 | 16.5 GB read |
+| 37 | Write the table: one task per month sorts its rows | 18 | 8.4 GB read, 7.7 GB spilled to disk |
+| 27, 46 | Find the repeated ids (done twice) | 14 | 0.8 GB written each |
+| 49 | Write 429,495 quarantine rows | 5 | 8.2 GB read |
+| 23 | List the 9,199 platform files, one task per file | 0 (121 s of wall time) | none |
+
+Of about 120 task-minutes, roughly 85 go on moving whole rows to a join that
+only needs a list of about 430,000 ids. Spark cannot know in advance that the
+list is small, so it shuffles both sides of the join.

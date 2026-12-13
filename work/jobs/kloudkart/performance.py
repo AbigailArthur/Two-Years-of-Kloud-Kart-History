@@ -126,6 +126,21 @@ def measure_orders(order_lines: DataFrame, windows: DataFrame, discount_column: 
         money_sum(kept, "discount").alias("discount_given_ghs"))
 
 
+def _exact_median(column: str) -> Column:
+    """Median of a money column in exact decimals, rounded half up to the cent.
+
+    Spark's median() works in floating point, so a median that falls exactly on
+    half a cent (9,346.905) can round down. Taking the middle value, or the
+    mean of the two middle values, of the sorted list keeps it exact.
+    """
+    values = F.sort_array(F.collect_list(column))
+    n = F.size(values)
+    middle = F.element_at(values, (F.floor(n / 2) + 1).cast("int"))
+    lower = F.element_at(values, F.floor(n / 2).cast("int"))
+    exact = F.when(n % 2 == 1, middle).otherwise((lower + middle) / 2)
+    return F.round(exact, 2).cast(MONEY)
+
+
 def _lift_columns(measure: str, money: bool) -> list[Column]:
     window, baseline = F.col(measure), F.col(f"{measure}_baseline")
     difference = window - baseline
@@ -158,8 +173,8 @@ def build(promotions: DataFrame, windows: DataFrame, event_measures: DataFrame,
     baseline = baseline_rows.groupBy("promo_code").agg(
         F.count("*").cast("int").alias("baseline_days"),
         F.sort_array(F.collect_list("first_day")).alias("baseline_dates"),
-        *[(F.round(F.median(m), 2).cast(MONEY) if m in money else F.median(m))
-          .alias(f"{m}_baseline") for m in MEASURES])
+        *[(_exact_median(m) if m in money else F.median(m)).alias(f"{m}_baseline")
+          for m in MEASURES])
 
     result = (promotions
               .select("promo_code", "promo_name", "category", "discount_pct",

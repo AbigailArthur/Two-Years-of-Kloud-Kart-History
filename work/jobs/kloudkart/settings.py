@@ -45,7 +45,12 @@ def build_session(app_name: str, extra_conf: dict[str, str] | None = None) -> Sp
                # history server keep the same information.
                .config("spark.ui.showConsoleProgress", "false")
                # Applied as the session starts, so most start-up lines are quiet too.
-               .config("spark.log.level", LOG_LEVEL))
+               .config("spark.log.level", LOG_LEVEL)
+               # The clickstream is 9,199 small files read by explicit path. Above
+               # this many paths Spark lists them with a cluster job of one task
+               # per file (121 s on the full history); on one local disk the
+               # driver lists them itself in about a second.
+               .config("spark.sql.sources.parallelPartitionDiscovery.threshold", "100000"))
     for key, value in (extra_conf or {}).items():
         builder = builder.config(key, value)
     spark = builder.getOrCreate()

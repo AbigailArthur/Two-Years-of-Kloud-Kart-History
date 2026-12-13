@@ -31,3 +31,6 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Python libraries installed for the single-machine benchmark (not our code)
+work/.pylib/

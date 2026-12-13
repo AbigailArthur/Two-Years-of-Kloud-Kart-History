@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Run Adwoa's unmodified Pandas report against one generated dataset inside
+# Run a single-machine promotion report against one generated dataset inside
 # the 2 GB / 2 CPU "laptop" container, and record how the run ends.
 #
-# The script under test is mounted read-only from the repository root and is
-# run exactly as supplied. This wrapper only measures the container from the
-# outside, using the kernel's own cgroup counters:
+# Tools:
+#   pandas  Adwoa's script, mounted read-only and run exactly as supplied
+#   duckdb  benchmarks/duckdb_promo_performance.py, the single-machine
+#           alternative (DuckDB from work/.pylib, see runtime_report.md)
+#
+# This wrapper only measures the container from the outside, using the
+# kernel's own cgroup counters:
 #   memory.peak    highest memory use of the container (bytes)
 #   memory.events  oom_kill = times the kernel killed a process for memory
 #
 # Usage, from the repository root in PowerShell:
-#   docker compose --profile baseline run --rm --entrypoint bash pandas /home/jovyan/work/benchmarks/pandas_baseline_probe.sh dev
+#   docker compose --profile baseline run --rm --entrypoint bash pandas /home/jovyan/work/benchmarks/laptop_probe.sh dev [pandas|duckdb]
 #
-# Writes to work/evidence/pandas_baseline/:
+# Writes to work/evidence/<tool>_baseline/:
 #   runs.csv                         one row per run (appended)
 #   <dataset>_run.log                the script's own output
 #   <dataset>_memory_timeline.csv    memory use sampled once per second
@@ -19,10 +23,16 @@
 
 set -u
 
-dataset="${1:?usage: pandas_baseline_probe.sh <dataset folder under /home/jovyan/data>}"
+dataset="${1:?usage: laptop_probe.sh <dataset folder under /home/jovyan/data> [pandas|duckdb]}"
+tool="${2:-pandas}"
 data_dir="/home/jovyan/data/${dataset}"
-script="/home/jovyan/baseline/analyst_promo_report.py"
-out_dir="/home/jovyan/work/evidence/pandas_baseline"
+case "${tool}" in
+    pandas) script="/home/jovyan/baseline/analyst_promo_report.py" ;;
+    duckdb) script="/home/jovyan/work/benchmarks/duckdb_promo_performance.py"
+            export PYTHONPATH="/home/jovyan/work/.pylib" ;;
+    *)      echo "ERROR: unknown tool '${tool}' (pandas or duckdb)" >&2; exit 2 ;;
+esac
+out_dir="/home/jovyan/work/evidence/${tool}_baseline"
 cgroup="/sys/fs/cgroup"
 sample_seconds=1
 
@@ -31,7 +41,7 @@ if [ ! -d "${data_dir}" ]; then
     exit 2
 fi
 if [ ! -f "${script}" ]; then
-    echo "ERROR: analyst script not mounted at ${script}" >&2
+    echo "ERROR: script not found at ${script}" >&2
     exit 2
 fi
 mkdir -p "${out_dir}"
