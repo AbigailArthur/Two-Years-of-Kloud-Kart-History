@@ -34,3 +34,18 @@ SELECT step, status, rows_in, rows_written, rows_quarantined, left(detail, 160) 
 FROM lake.kloudkart.pipeline_runs
 WHERE run_id = (SELECT max(run_id) FROM lake.kloudkart.pipeline_runs)
 ORDER BY started_at;
+-- 6. Finance's reasons on corrected lines (ADR-0006): none may be empty
+SELECT correction_reason, count(*) AS corrected_lines
+FROM lake.kloudkart.order_lines WHERE corrected_by_finance
+GROUP BY correction_reason ORDER BY 2 DESC;
+
+-- 7. Data files by partition layout: spec 0 monthly, spec 1 month and category (ADR-0006)
+SELECT 'events' AS table_name, spec_id, count(*) AS data_files
+FROM lake.kloudkart.events.files GROUP BY spec_id
+UNION ALL
+SELECT 'order_lines', spec_id, count(*) FROM lake.kloudkart.order_lines.files GROUP BY spec_id
+ORDER BY 1, 2;
+
+-- 8. The day-by-category table sums to the events table (improvement)
+SELECT (SELECT sum(events) FROM lake.kloudkart.daily_category) AS events_in_daily_table,
+       (SELECT count(*) FROM lake.kloudkart.events) AS events_in_events_table;

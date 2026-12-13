@@ -55,7 +55,14 @@ Checks that tie the figures together:
   (`15a`, `15b`, `15c`).
 
 The pipeline records the same reconciliation for every run, so a later run can
-be checked against these numbers.
+be checked against these numbers. **Every full-history run has matched them
+exactly.** The first one (run `20261213T090347Z-14cd5a`, table
+`lake.kloudkart.pipeline_runs`) logged 107,923,388 events in = 107,493,893
+kept + 429,495 quarantined; 5,310,290 order lines in = 5,089,479 kept + 220,811
+quarantined; 1,891 corrections in = 1,884 applied + 7 quarantined. Each later
+run, after every tuning change and after the change of table layout, produced
+an events table with the same row count and the same checksum over every
+column of every row (`evidence/tuning/events_fingerprint_*.txt`).
 
 ## Findings in detail
 

@@ -14,7 +14,9 @@ after Finance's corrections, so the two can be compared row by row:
 Every source is read with explicit columns and types, one column layout at a
 time (no schema inference or merging). DuckDB streams through the files and
 spills to disk when its memory limit is reached, instead of loading everything
-at once as the Pandas script does.
+at once as the Pandas script does. Its working tables live in a database file
+(--database), not in memory: with an in-memory database the cleaned events
+alone outgrew the 2 GB container (runtime_report.md, section 3).
 
 Several dataset folders can be read as one history (--data a b): order and
 event ids restart at 1 in every generated dataset, so each folder's ids get a
@@ -54,6 +56,21 @@ def files_by_customer_type(con: duckdb.DuckDBPyConnection, orders_glob: str) -> 
     if unknown:
         raise SystemExit(f"SCHEMA CONTRACT FAILED: unknown customer_id types {unknown}")
     return groups
+
+
+def run(con: duckdb.DuckDBPyConnection, script: str) -> None:
+    """Run SQL statements one at a time, printing how long each took.
+
+    The log then shows which step ran out of memory or took the time.
+    """
+    for statement in (part.strip() for part in script.split(";")):
+        lines = [line.strip() for line in statement.splitlines()
+                 if line.strip() and not line.strip().startswith("--")]
+        if not lines:
+            continue
+        started = time.time()
+        con.execute(statement)
+        print(f"{time.time() - started:8.1f} s  {' '.join(lines)[:70]}", flush=True)
 
 
 def sql_list(paths: list[str]) -> str:
@@ -114,21 +131,21 @@ def _event_reads(data: Path, prefix: str) -> str:
 
 def _build(con: duckdb.DuckDBPyConnection, data: Path, order_reads: list[str],
            event_reads: list[str], correction_reads: list[str]) -> None:
-    con.execute(f"""
-        CREATE TEMP TABLE products AS
+    run(con, f"""
+        CREATE TABLE products AS
         SELECT product_id::INTEGER AS product_id, category::VARCHAR AS category
         FROM read_parquet('{data}/reference/products.parquet');
 
-        CREATE TEMP TABLE vocabulary(raw VARCHAR, canonical VARCHAR);
+        CREATE TABLE vocabulary(raw VARCHAR, canonical VARCHAR);
         INSERT INTO vocabulary VALUES {EVENT_TYPES};
 
-        CREATE TEMP VIEW raw_events AS {" UNION ALL ".join(event_reads)};
+        CREATE VIEW raw_events AS {" UNION ALL ".join(event_reads)};
 
         -- One row per event_id: only ids seen more than once are ranked (ADR-0003).
-        CREATE TEMP TABLE repeated_ids AS
+        CREATE TABLE repeated_ids AS
         SELECT event_id FROM raw_events GROUP BY event_id HAVING count(*) > 1;
 
-        CREATE TEMP TABLE events AS
+        CREATE TABLE events AS
         WITH unique_rows AS (
             SELECT * FROM raw_events
             WHERE event_id NOT IN (SELECT event_id FROM repeated_ids)
@@ -138,7 +155,8 @@ def _build(con: duckdb.DuckDBPyConnection, data: Path, order_reads: list[str],
             QUALIFY row_number() OVER (PARTITION BY event_id
                                        ORDER BY arrival_partition, source_file) = 1)
         SELECT v.canonical AS event_type, u.event_ts, u.event_ts::DATE AS event_date,
-               u.order_id, p.category
+               CASE WHEN v.canonical = 'purchase' THEN u.order_id END AS order_id,
+               p.category
         FROM unique_rows u
         JOIN vocabulary v ON v.raw = u.event_type
         LEFT JOIN products p USING (product_id);
@@ -149,11 +167,11 @@ def _build(con: duckdb.DuckDBPyConnection, data: Path, order_reads: list[str],
     if unknown:
         raise SystemExit(f"VALUE CONTRACT FAILED: {unknown} events with an unknown type")
 
-    con.execute(f"""
-        CREATE TEMP VIEW raw_lines AS {" UNION ALL ".join(order_reads)};
+    run(con, f"""
+        CREATE VIEW raw_lines AS {" UNION ALL ".join(order_reads)};
 
         -- App orders recorded one hour late (finding 3), then latest export wins.
-        CREATE TEMP TABLE order_lines AS
+        CREATE TABLE order_lines AS
         WITH purchase_times AS (
             SELECT order_id, max(event_ts) AS purchase_event_ts FROM events
             WHERE event_type = 'purchase' AND order_id IS NOT NULL GROUP BY order_id),
@@ -169,7 +187,7 @@ def _build(con: duckdb.DuckDBPyConnection, data: Path, order_reads: list[str],
                                    ORDER BY export_date DESC, exported_at DESC) = 1;
 
         -- Finance's corrections (ADR-0003): malformed lines are skipped by the reader.
-        CREATE TEMP TABLE corrections AS
+        CREATE TABLE corrections AS
         WITH listed AS (
             SELECT DISTINCT order_id, line_no, correct_discount_ghs, reason, raised_on
             FROM ({" UNION ALL ".join(correction_reads)})),
@@ -184,8 +202,8 @@ def _build(con: duckdb.DuckDBPyConnection, data: Path, order_reads: list[str],
         FROM corrections c WHERE o.order_id = c.order_id AND o.line_no = c.line_no;
     """)
 
-    con.execute(f"""
-        CREATE TEMP TABLE promotions AS
+    run(con, f"""
+        CREATE TABLE promotions AS
         SELECT promo_code, promo_name, category, discount_pct,
                strptime(starts_at_local, '%Y-%m-%d %H:%M') AS starts_at,
                strptime(ends_at_local, '%Y-%m-%d %H:%M') AS ends_at
@@ -195,8 +213,8 @@ def _build(con: duckdb.DuckDBPyConnection, data: Path, order_reads: list[str],
                                  'discount_pct': 'INTEGER', 'starts_at_local': 'VARCHAR',
                                  'ends_at_local': 'VARCHAR'}});
 
-        -- Offset 0 is the promotion; the others are candidate baseline windows.
-        CREATE TEMP TABLE windows AS
+        -- Offset 0 is the promotion, the others are candidate baseline windows.
+        CREATE TABLE windows AS
         WITH candidates AS (
             SELECT promo_code, category, offset_days,
                    starts_at + to_days(offset_days) AS window_start,
@@ -216,12 +234,12 @@ def _build(con: duckdb.DuckDBPyConnection, data: Path, order_reads: list[str],
                AND d.first_day >= DATE '{HISTORY_START}'
                AND d.end_day <= DATE '{HISTORY_END}' + 1);
 
-        CREATE TEMP TABLE window_days AS
+        CREATE TABLE window_days AS
         SELECT promo_code, offset_days, category AS w_category, window_start, window_end,
                unnest(range(first_day, end_day, INTERVAL 1 DAY))::DATE AS day
         FROM windows;
 
-        CREATE TEMP TABLE measured AS
+        CREATE TABLE measured AS
         WITH event_measures AS (
             SELECT w.promo_code, w.offset_days,
                    count(*) FILTER (WHERE e.event_type = 'view') AS views,
@@ -294,10 +312,14 @@ def main() -> None:
     parser.add_argument("--memory-limit", default="1500MB",
                         help="DuckDB memory limit, below the container's 2 GB (default 1500MB)")
     parser.add_argument("--threads", type=int, default=2, help="the container's CPUs")
+    parser.add_argument("--database", type=Path, default=Path("/tmp/duckdb_work.duckdb"),
+                        help="working database file, replaced on every run")
     args = parser.parse_args()
 
     started = time.time()
-    con = duckdb.connect()
+    for leftover in (args.database, args.database.with_name(args.database.name + ".wal")):
+        leftover.unlink(missing_ok=True)
+    con = duckdb.connect(str(args.database))
     con.execute("SET TimeZone = 'UTC'")
     con.execute(f"SET memory_limit = '{args.memory_limit}'")
     con.execute(f"SET threads = {args.threads}")

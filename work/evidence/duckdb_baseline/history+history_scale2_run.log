@@ -1,0 +1,28 @@
+Traceback (most recent call last):
+  File "/home/jovyan/work/benchmarks/duckdb_promo_performance.py", line 315, in <module>
+    main()
+    ~~~~^^
+  File "/home/jovyan/work/benchmarks/duckdb_promo_performance.py", line 306, in main
+    build(con, args.data)
+    ~~~~~^^^^^^^^^^^^^^^^
+  File "/home/jovyan/work/benchmarks/duckdb_promo_performance.py", line 78, in build
+    _build(con, data, order_reads, event_reads, correction_reads)
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/jovyan/work/benchmarks/duckdb_promo_performance.py", line 117, in _build
+    con.execute(f"""
+    ~~~~~~~~~~~^^^^^
+        CREATE TEMP TABLE products AS
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<25 lines>...
+        LEFT JOIN products p USING (product_id);
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    """)
+    ^^^^
+_duckdb.OutOfMemoryException: Out of Memory Error: failed to allocate data of size 256.0 KiB (1.3 GiB/1.3 GiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads
