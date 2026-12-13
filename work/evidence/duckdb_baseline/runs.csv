@@ -2,3 +2,5 @@ run_at_utc,dataset,dataset_mib,exit_code,outcome,seconds,peak_memory_mib,memory_
 2026-12-13T18:46:58Z,history,2078,1,failed: exit 1,296.6,2048.0,2048.0,0,"See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads"
 2026-12-13T18:47:33Z,history_scale2,3962,1,failed: exit 1,33.1,2048.0,2048.0,0,"See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads"
 2026-12-13T18:48:39Z,history+history_scale2,6040,1,failed: exit 1,62.6,2048.0,2048.0,0,"See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads"
+2026-12-13T19:49:09Z,history,2078,1,failed: exit 1,146.0,2048.0,2048.0,0,"See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads"
+2026-12-13T19:59:48Z,history,2078,1,failed: exit 1,104.1,2048.0,2048.0,0,"See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads"

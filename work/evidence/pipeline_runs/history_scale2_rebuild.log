@@ -1,0 +1,27 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+26/12/13 18:48:44 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+run 20261213T184848Z-eb9fd6: rebuild all from dataset 'history_scale2'
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/12/13 18:48:56 INFO SparkContext: Running Spark version 4.1.2
+26/12/13 18:48:56 INFO SparkContext: OS info Linux, 6.18.58.1-microsoft-standard-WSL2, amd64
+26/12/13 18:48:56 INFO SparkContext: Java version 21.0.11+10-1-24.04.2-Ubuntu
+Setting Spark log level to "WARN".
+26/12/13 18:49:09 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+[20261213T184848Z-eb9fd6] contract ...
+[20261213T184848Z-eb9fd6] contract done in 8s  rows_in=226,623,119
+[20261213T184848Z-eb9fd6] reference: products ...
+[20261213T184848Z-eb9fd6] reference: products done in 6s  rows_in=1,200, rows_written=1,200, rows_quarantined=0
+[20261213T184848Z-eb9fd6] reference: promotions ...
+[20261213T184848Z-eb9fd6] reference: promotions done in 5s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261213T184848Z-eb9fd6] events ...
+[20261213T184848Z-eb9fd6] events done in 2811s  rows_in=216,001,964, rows_written=215,138,822, rows_quarantined=863,142
+[20261213T184848Z-eb9fd6] order_lines ...
+[20261213T184848Z-eb9fd6] order_lines done in 163s  rows_in=10,621,155, rows_written=10,180,712, rows_quarantined=440,443
+[20261213T184848Z-eb9fd6] finance_corrections ...
+[20261213T184848Z-eb9fd6] finance_corrections done in 35s  rows_in=3,685, rows_written=3,678, rows_quarantined=7
+[20261213T184848Z-eb9fd6] promo_performance ...
+[20261213T184848Z-eb9fd6] promo_performance done in 56s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261213T184848Z-eb9fd6] daily_category ...
+[20261213T184848Z-eb9fd6] daily_category done in 54s  rows_in=225,319,534, rows_written=3,658, rows_quarantined=0
+run 20261213T184848Z-eb9fd6 ended after 3160s
+run 20261213T184848Z-eb9fd6 succeeded

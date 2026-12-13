@@ -3,3 +3,56 @@
 2026-12-13 14:14:16  START generate history_scale2 (scale 2.0)
 2026-12-13 18:41:59  END   generate history_scale2 (scale 2.0) (exit 0)
 2026-12-13 18:41:59  START duckdb 1x (history)
+2026-12-13 18:46:58  END   duckdb 1x (history) (exit 0)
+docker :  Container kloudkart-pandas-run-d2bbf1074484 Creating 
+At line:9 char:31
++ ... story)' = { docker compose --profile baseline run --rm -T --entrypoin ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container klou...74484 Creating :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container kloudkart-pandas-run-d2bbf1074484 Created 
+running /home/jovyan/work/benchmarks/duckdb_promo_performance.py on /home/jovyan/data/history
+dataset:      history (2078 MiB on disk)
+outcome:      failed: exit 1 (exit code 1)
+elapsed:      296.6 s
+peak memory:  2048.0 MiB of 2048.0 MiB limit
+oom kills:    0
+last output:  See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads
+2026-12-13 18:46:58  START duckdb 2x (history_scale2)
+2026-12-13 18:47:34  END   duckdb 2x (history_scale2) (exit 0)
+docker :  Container kloudkart-pandas-run-b18c83e0ec31 Creating 
+At line:10 char:38
++ ... cale2)' = { docker compose --profile baseline run --rm -T --entrypoin ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container klou...0ec31 Creating :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container kloudkart-pandas-run-b18c83e0ec31 Created 
+running /home/jovyan/work/benchmarks/duckdb_promo_performance.py on /home/jovyan/data/history_scale2
+dataset:      history_scale2 (3962 MiB on disk)
+outcome:      failed: exit 1 (exit code 1)
+elapsed:      33.1 s
+peak memory:  2048.0 MiB of 2048.0 MiB limit
+oom kills:    0
+last output:  See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads
+2026-12-13 18:47:34  START duckdb 3x (history + history_scale2)
+2026-12-13 18:48:39  END   duckdb 3x (history + history_scale2) (exit 0)
+docker :  Container kloudkart-pandas-run-e06ef4799f36 Creating 
+At line:11 char:48
++ ... cale2)' = { docker compose --profile baseline run --rm -T --entrypoin ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container klou...99f36 Creating :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container kloudkart-pandas-run-e06ef4799f36 Created 
+running /home/jovyan/work/benchmarks/duckdb_promo_performance.py on /home/jovyan/data/history /home/jovyan/data/history_scale2
+dataset:      history+history_scale2 (6040 MiB on disk)
+outcome:      failed: exit 1 (exit code 1)
+elapsed:      62.6 s
+peak memory:  2048.0 MiB of 2048.0 MiB limit
+oom kills:    0
+last output:  See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads
+2026-12-13 18:48:39  START spark 2x full rebuild into lake.kloudkart_x2
+2026-12-13 19:41:31  END   spark 2x full rebuild into lake.kloudkart_x2 (exit 0)
+2026-12-13 19:41:31  queue finished

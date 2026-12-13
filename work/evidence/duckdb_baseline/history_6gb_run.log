@@ -1,0 +1,16 @@
+     0.0 s  CREATE TABLE products AS SELECT product_id::INTEGER AS product_id, cat
+     0.0 s  CREATE TABLE vocabulary(raw VARCHAR, canonical VARCHAR)
+     0.0 s  INSERT INTO vocabulary VALUES ('page_view','view'), ('view','view'), (
+     0.0 s  CREATE VIEW raw_events AS SELECT '' || event_id::VARCHAR AS event_id, 
+    12.9 s  CREATE TABLE repeated_ids AS SELECT event_id FROM raw_events GROUP BY 
+    92.9 s  CREATE TABLE first_copies AS SELECT r.* FROM raw_events r SEMI JOIN re
+    78.6 s  CREATE TABLE events AS WITH unique_rows AS ( SELECT r.* FROM raw_event
+     0.0 s  CREATE VIEW raw_lines AS SELECT '' || order_id::VARCHAR AS order_id, l
+     4.2 s  CREATE TABLE order_lines AS WITH purchase_times AS ( SELECT order_id, 
+     0.3 s  CREATE TABLE corrections AS WITH listed AS ( SELECT DISTINCT order_id,
+     0.2 s  UPDATE order_lines o SET discount_ghs = c.correct_discount_ghs FROM co
+     0.0 s  CREATE TABLE promotions AS SELECT promo_code, promo_name, category, di
+     0.0 s  CREATE TABLE windows AS WITH candidates AS ( SELECT promo_code, catego
+     0.0 s  CREATE TABLE window_days AS SELECT promo_code, offset_days, category A
+     1.5 s  CREATE TABLE measured AS WITH event_measures AS ( SELECT w.promo_code,
+duckdb 2.0.1: 74 promotions written to /home/jovyan/work/evidence/duckdb_baseline/history_6gb_report.csv in 193.9 s

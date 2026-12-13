@@ -256,3 +256,91 @@ It touched only September: the other 23 months of `events` kept their files
 and their layout (`evidence/pipeline_checks/stage6_month_2026-09.txt`). The
 largest single cost that does not shrink with the month is `promo_performance`,
 which re-measures every promotion against the whole history.
+
+## 3. Today's volume and three times it: one machine against the alternatives
+
+### Question
+
+Does Kloud Kart need distributed processing, at today's volume and at three
+times it? Answered with engines that were actually run (decision: ADR-0004).
+
+### Setup
+
+| Item | Value |
+|---|---|
+| Laptop | Compose service `pandas`: 2 CPUs, 2 GB, no swap (as in section 1) |
+| One machine | Compose service `spark`: 4 CPUs, 6 GB, no swap (as in section 2) |
+| DuckDB | 2.0.1, installed in `work/.pylib` (not committed); `benchmarks/duckdb_promo_performance.py`, the same rules as the pipeline, from the raw exports to the 74 promotion results; working tables in a database file, so it can spill to disk |
+| DuckDB limits | Laptop: `memory_limit` 1,500 MB, 2 threads. One machine: 4,500 MB, 4 threads. Both leave room below the container limit for Python and the operating system |
+| 1x | `history`: 107,923,388 events, 2,078 MiB |
+| 2x | `history_scale2`: the generator at `--scale 2.0`, 216,001,964 events, 4.13 GB. A first attempt at `history_x2` was stopped part-way and is left untouched (the generator's output is never deleted) |
+| 3x | `history` and `history_scale2` read as one: every id gets a dataset prefix so the two histories cannot collide. The product catalogue and promotion calendar are byte-identical in both (`evidence/pipeline_runs/generate_history_scale2.log`) |
+| Spark at 2x | `rebuild --all --dataset history_scale2` into its own namespace `lake.kloudkart_x2` (`KK_NAMESPACE`), so the real tables were not touched |
+
+On the laptop, DuckDB was run by `benchmarks/laptop_probe.sh`, which records
+time, the container's peak memory and the kernel's out-of-memory kills. On one
+machine it was run directly; its time is its own, and its memory is bounded by
+its `memory_limit`. The container's peak memory includes the operating system's
+file cache, so it reads at or near the limit for any job that reads gigabytes;
+the kernel's kill count, and whether the run finished, are what decide.
+
+### Results
+
+| Engine and machine | 1x | 2x | 3x | Evidence |
+|---|---|---|---|---|
+| Adwoa's script, laptop | Killed by the kernel from 3% of 1x | not run | not run | section 1 |
+| DuckDB, laptop | Stopped at its memory limit (3 versions) | Stopped | Stopped | `evidence/duckdb_baseline/history*_run.log`, `*_attempt1_in_memory.log` |
+| DuckDB, one machine | **194 s** | **370 s** | Stopped at its memory limit | `history_6gb_run.log`, `history_scale2_6gb_run.log`, `history_3x_6gb_run.log` |
+| Spark, one machine | **1,273 s** (run 3) | **3,160 s** | not run; projected about 5,200 s | section 2, `history_scale2_rebuild.log`, `tuning/history_scale2_stages.csv` |
+
+**Same answers.** DuckDB's promotion results at 1x match Spark's
+`promo_performance` exactly: 74 promotions compared on every measure, none
+different (`history_6gb_vs_spark.txt`). On the development copy its output was
+byte-identical through every change to the script.
+
+**DuckDB on the laptop, three versions.** Every run stopped at DuckDB's own
+limit; the kernel never had to kill it (out-of-memory kills 0).
+
+| Version | Change | Where it stopped at 1x |
+|---|---|---|
+| 1 | Working tables in memory | Building the cleaned events (also at 2x and 3x) |
+| 2 | Working tables in a database file; order id kept only on purchases | Building the cleaned events, after grouping all ids (42.6 s) |
+| 3 | Duplicates ranked into their own small table first; joins against stored tables | Ranking the duplicate copies, after grouping all ids (34.1 s) |
+
+DuckDB on one machine stopped at 3x at the same step: grouping 323 million
+ids took 105 s, ranking their duplicate copies needed more than 4.1 GiB.
+
+**Spark at 2x, step by step** (1x is run 3 of section 2):
+
+| Step | 1x | 2x | Growth |
+|---|---|---|---|
+| events | 1,078 s | 2,811 s | 2.6x |
+| order_lines | 89 s | 163 s | 1.8x |
+| finance_corrections | 24 s | 35 s | 1.5x |
+| promo_performance | 51 s | 56 s | 1.1x |
+| daily_category (added after run 3) | | 54 s | |
+| **Total** | **1,273 s** | **3,160 s** | 2.5x |
+
+Every reconciliation held at 2x: 216,001,964 events in = 215,138,822 kept +
+863,142 duplicates; 10,621,155 order lines in = 10,180,712 kept + 440,443
+superseded.
+
+**The 3x projection for Spark.** Without the daily table (which run 3 did not
+have) the rebuild took 3,106 s at 2x against 1,273 s at 1x: time grows as
+volume to the power log2(3,106 / 1,273) = 1.29. Three times the data then takes
+3^1.29 = 4.1 times as long, about 5,200 s (87 minutes); a straight line would
+say 64 minutes. This is a projection, not a measurement.
+
+### What this shows, and its limits
+
+- One machine with 4 CPUs and 6 GB handles today's volume with either engine;
+  a 2 GB laptop cannot clean it with either script.
+- Memory, not CPU, is the limit: every failure is a memory limit, and Spark's
+  events step grows faster than the data because it spills more.
+- DuckDB does less work: it keeps no curated history (no Iceberg tables, time
+  travel, tags, quarantine or daily table). Its speed shows how much headroom
+  one machine has, not a like-for-like replacement for the pipeline.
+- Not measured: Spark at 3x; DuckDB's memory profile on one machine (only its
+  limit); DuckDB's 2x results against Spark's 2x tables. Generating the 2x data
+  took 16,061 s, most likely because the computer slept; it was not a timed
+  measurement.

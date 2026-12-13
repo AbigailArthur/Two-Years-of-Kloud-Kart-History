@@ -145,15 +145,19 @@ def _build(con: duckdb.DuckDBPyConnection, data: Path, order_reads: list[str],
         CREATE TABLE repeated_ids AS
         SELECT event_id FROM raw_events GROUP BY event_id HAVING count(*) > 1;
 
+        -- The first arrival of each repeated id, ranked among the repeated rows only.
+        -- Both joins below are against stored tables of known size, so DuckDB builds
+        -- its lookup from the small side (about 430,000 ids), never the events.
+        CREATE TABLE first_copies AS
+        SELECT r.* FROM raw_events r SEMI JOIN repeated_ids USING (event_id)
+        QUALIFY row_number() OVER (PARTITION BY event_id
+                                   ORDER BY arrival_partition, source_file) = 1;
+
         CREATE TABLE events AS
         WITH unique_rows AS (
-            SELECT * FROM raw_events
-            WHERE event_id NOT IN (SELECT event_id FROM repeated_ids)
+            SELECT r.* FROM raw_events r ANTI JOIN repeated_ids USING (event_id)
             UNION ALL
-            SELECT * FROM raw_events
-            WHERE event_id IN (SELECT event_id FROM repeated_ids)
-            QUALIFY row_number() OVER (PARTITION BY event_id
-                                       ORDER BY arrival_partition, source_file) = 1)
+            SELECT * FROM first_copies)
         SELECT v.canonical AS event_type, u.event_ts, u.event_ts::DATE AS event_date,
                CASE WHEN v.canonical = 'purchase' THEN u.order_id END AS order_id,
                p.category

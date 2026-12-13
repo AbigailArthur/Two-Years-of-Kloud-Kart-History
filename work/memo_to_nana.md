@@ -63,8 +63,16 @@ accounted for: kept, or set aside with the reason.
 
 ## Do you need to pay for a cluster?
 
-*To be completed with the volume measurements (today's volume and three times
-it) now running.*
+**Not today.** One ordinary computer with 4 processors and 6 GB of memory
+rebuilds the full two years in about 21 minutes and updates a month in about
+3½, with every check passing. A second, independent calculation on the same
+computer produced the same promotion figures to the last pesewa.
+
+At **three times today's volume**, that computer runs out of memory or slows to
+around an hour and a half. The cheaper answer is then a computer with more
+memory, not a cluster; a cluster is only worth its cost if even a large single
+computer cannot finish in the time you need. A 2 GB laptop cannot do this work
+at all, which is why the current report fails.
 
 ## What we could not verify
 

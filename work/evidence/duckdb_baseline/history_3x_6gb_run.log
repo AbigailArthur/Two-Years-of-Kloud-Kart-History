@@ -1,0 +1,36 @@
+     0.0 s  CREATE TABLE products AS SELECT product_id::INTEGER AS product_id, cat
+     0.0 s  CREATE TABLE vocabulary(raw VARCHAR, canonical VARCHAR)
+     0.0 s  INSERT INTO vocabulary VALUES ('page_view','view'), ('view','view'), (
+     0.0 s  CREATE VIEW raw_events AS SELECT 'd1-' || event_id::VARCHAR AS event_i
+   105.1 s  CREATE TABLE repeated_ids AS SELECT event_id FROM raw_events GROUP BY 
+Traceback (most recent call last):
+  File "/home/jovyan/work/benchmarks/duckdb_promo_performance.py", line 341, in <module>
+    main()
+    ~~~~^^
+  File "/home/jovyan/work/benchmarks/duckdb_promo_performance.py", line 332, in main
+    build(con, args.data)
+    ~~~~~^^^^^^^^^^^^^^^^
+  File "/home/jovyan/work/benchmarks/duckdb_promo_performance.py", line 95, in build
+    _build(con, data, order_reads, event_reads, correction_reads)
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/jovyan/work/benchmarks/duckdb_promo_performance.py", line 134, in _build
+    run(con, f"""
+    ~~~^^^^^^^^^^
+        CREATE TABLE products AS
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<30 lines>...
+        LEFT JOIN products p USING (product_id);
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    """)
+    ^^^^
+  File "/home/jovyan/work/benchmarks/duckdb_promo_performance.py", line 72, in run
+    con.execute(statement)
+    ~~~~~~~~~~~^^^^^^^^^^^
+_duckdb.OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (4.1 GiB/4.1 GiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads
