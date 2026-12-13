@@ -1,0 +1,3 @@
+reason,order_line_found,distinct_correction_rows,correct_discount_total_ghs,current_discount_total_ghs,promo_codes,channels,first_order_date,last_order_date
+customer complaint refund,False,5,1136.00,,[],[],,
+promo discount not recorded on app orders,True,1884,347582.51,0.00,[FS2603A],[app],2026-03-17,2026-03-17

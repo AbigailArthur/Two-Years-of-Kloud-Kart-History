@@ -1,0 +1,3 @@
+source_layout,priced_rows,null_prices,min_price_as_exported,max_price_as_exported,ratio_to_list_price_p05_p50_p95
+clickstream_legacy,33128007,0,0.0,9349.99,"[0.7999995778800715, 1.0, 1.0]"
+clickstream_platform,68044056,0,0.0,934999.0,"[79.99995028573275, 100.0, 100.00000000000001]"

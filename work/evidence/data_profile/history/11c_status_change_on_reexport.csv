@@ -1,0 +1,7 @@
+previous_status,status,count
+delivered,delivered,171811
+pending,delivered,28123
+cancelled,cancelled,11461
+returned,returned,6527
+pending,cancelled,1751
+pending,returned,1138

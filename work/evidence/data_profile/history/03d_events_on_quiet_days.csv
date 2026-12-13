@@ -1,0 +1,5 @@
+event_date,source_layout,rows,sessions,rows_in_sessions_buying_next_day,rows_in_sessions_started_day_before,rows_in_sessions_without_purchase,earliest,latest,median_rows_per_day
+2024-09-30,clickstream_legacy,113,25,113,0,0,2024-09-30 23:19:26,2024-09-30 23:59:42,140082
+2025-07-12,clickstream_legacy,258,32,0,258,258,2025-07-12 00:00:01,2025-07-12 00:35:57,140082
+2025-07-13,clickstream_platform,87,25,74,0,0,2025-07-13 23:16:45,2025-07-13 23:59:50,140082
+2026-10-01,clickstream_platform,470,44,0,470,470,2026-10-01 00:00:01,2026-10-01 00:25:20,140082

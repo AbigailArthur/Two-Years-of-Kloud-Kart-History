@@ -1,0 +1,9 @@
+arrival_partition,file_name,count
+ingest_date=2026-02-16,part-00001-resend.parquet,429495
+ingest_date=2026-02-12,part-00000.parquet,143832
+ingest_date=2026-02-11,part-00000.parquet,139641
+ingest_date=2026-02-10,part-00000.parquet,123860
+ingest_date=2026-02-13,part-00000.parquet,18996
+ingest_date=2026-02-14,part-00000.parquet,2622
+ingest_date=2026-02-15,part-00000.parquet,534
+ingest_date=2026-02-09,part-00000.parquet,10

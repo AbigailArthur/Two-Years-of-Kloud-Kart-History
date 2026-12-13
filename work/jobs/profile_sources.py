@@ -12,8 +12,14 @@ The raw rows are first copied, unchanged, into a compact working copy under
 /home/jovyan/lake/scratch/profiling/<dataset> (plain Parquet, outside Git);
 every profile reads that copy instead of the ~9,250 small source files.
 Pass --reuse-staging to skip the copy when an earlier run already made it.
+Pass --resume to also skip every profile whose CSV already exists, so a run
+that stopped part-way picks up where it left off.
 
-    docker compose exec spark spark-submit /home/jovyan/work/jobs/profile_sources.py --dataset history
+    docker compose exec spark spark-submit --driver-memory 3g /home/jovyan/work/jobs/profile_sources.py --dataset history
+
+--driver-memory 3g (instead of the 4g in spark-defaults.conf) leaves room in the
+6 GiB container for Java's memory outside the heap and for Python: with 4g the
+first full-history run was killed by the kernel for exceeding 6 GiB.
 
 Built-in Spark functions only; no Python UDFs.
 """
@@ -51,12 +57,18 @@ TOP_N = 25
 class ProfileWriter:
     """Collects small result tables and writes each one to a CSV file."""
 
-    def __init__(self, out_dir: Path):
+    def __init__(self, out_dir: Path, skip_existing: bool = False):
         self.out_dir = out_dir
         self.out_dir.mkdir(parents=True, exist_ok=True)
+        self.skip_existing = skip_existing
         self.written: list[tuple[str, int, float]] = []
+        self.skipped: list[str] = []
 
-    def save(self, name: str, frame: DataFrame, max_rows: int = 5000) -> list[dict]:
+    def save(self, name: str, frame: DataFrame, max_rows: int = 5000) -> None:
+        if self.skip_existing and (self.out_dir / f"{name}.csv").is_file():
+            self.skipped.append(name)
+            print(f"  {name:<44}skipped: already written", flush=True)
+            return
         started = time.time()
         rows = [row.asDict() for row in frame.limit(max_rows + 1).collect()]
         if len(rows) > max_rows:
@@ -69,7 +81,6 @@ class ProfileWriter:
                 writer.writerow(["" if row[c] is None else row[c] for c in frame.columns])
         self.written.append((name, len(rows), time.time() - started))
         print(f"  {name:<44}{len(rows):>7} rows  {time.time() - started:6.1f}s", flush=True)
-        return rows
 
 
 def file_name(column: str) -> F.Column:
@@ -443,7 +454,11 @@ def main() -> int:
     parser.add_argument("--dataset", default="history", help="folder under /home/jovyan/data")
     parser.add_argument("--reuse-staging", action="store_true",
                         help="reuse the working copy from an earlier run instead of rebuilding it")
+    parser.add_argument("--resume", action="store_true",
+                        help="reuse the working copy and skip profiles already written")
     args = parser.parse_args()
+    if args.resume:
+        args.reuse_staging = True
     started = time.time()
     dataset_dir = settings.dataset_path(args.dataset)
     try:
@@ -453,7 +468,8 @@ def main() -> int:
         return 3
 
     spark: SparkSession = settings.build_session(f"profile_sources_{args.dataset}")
-    out = ProfileWriter(settings.EVIDENCE_ROOT / "data_profile" / args.dataset)
+    out = ProfileWriter(settings.EVIDENCE_ROOT / "data_profile" / args.dataset,
+                        skip_existing=args.resume)
     print(f"profiling {args.dataset} -> {out.out_dir}", flush=True)
 
     # The sources are ~9,250 small files. Opening them for every profile would
@@ -461,7 +477,9 @@ def main() -> int:
     # does not fit this machine. So the raw rows are copied once, unchanged,
     # into a compact Parquet working copy, and every profile reads that copy.
     staging = settings.SCRATCH_ROOT / "profiling" / args.dataset
-    if args.reuse_staging and (staging / "events" / "_SUCCESS").is_file():
+    copy_complete = all((staging / part / "_SUCCESS").is_file()
+                        for part in ("events", "order_lines"))
+    if args.reuse_staging and copy_complete:
         print(f"  reusing working copy {staging}", flush=True)
     else:
         sources.read_events(spark, contract).write.mode("overwrite").parquet(
@@ -469,7 +487,9 @@ def main() -> int:
         sources.read_order_lines(spark, contract).write.mode("overwrite").parquet(
             str(staging / "order_lines"))
     events = spark.read.parquet(str(staging / "events"))
-    lines = spark.read.parquet(str(staging / "order_lines")).persist(StorageLevel.MEMORY_AND_DISK)
+    # Not cached: the compact copy is cheap to reread, and holding it in memory
+    # pushed the driver past the container's 6 GiB in the first full run.
+    lines = spark.read.parquet(str(staging / "order_lines"))
     products = sources.read_products(spark, dataset_dir).cache()
     corrections = sources.read_corrections(spark, dataset_dir).cache()
     promotions = sources.read_promotions(spark, dataset_dir).cache()
@@ -489,8 +509,8 @@ def main() -> int:
     profile_corrections(out, corrections, lines)
     profile_promotions(out, promotions, products)
 
-    print(f"\n{len(out.written)} profiles written to {out.out_dir} "
-          f"in {time.time() - started:.0f}s")
+    print(f"\n{len(out.written)} profiles written, {len(out.skipped)} skipped as already "
+          f"written, in {out.out_dir} ({time.time() - started:.0f}s)")
     spark.stop()
     return 0
 

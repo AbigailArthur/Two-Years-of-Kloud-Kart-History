@@ -1,0 +1,11 @@
+source_layout,event_type,rows,first_event_date,last_event_date
+clickstream_legacy,cart_add,3610649,2024-09-30,2025-07-12
+clickstream_legacy,page_view,26462803,2024-09-30,2025-07-12
+clickstream_legacy,purchase,1672489,2024-10-01,2025-07-11
+clickstream_legacy,search,2210237,2024-10-01,2025-07-12
+clickstream_legacy,wishlist,1382066,2024-10-01,2025-07-12
+clickstream_platform,add_to_cart,7415279,2025-07-13,2026-10-01
+clickstream_platform,purchase,3437401,2025-07-13,2026-09-30
+clickstream_platform,search,4541088,2025-07-14,2026-10-01
+clickstream_platform,view,54353439,2025-07-13,2026-10-01
+clickstream_platform,wishlist,2837937,2025-07-14,2026-10-01

@@ -1,0 +1,25 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+26/12/13 05:12:58 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/12/13 05:13:20 INFO SparkContext: Running Spark version 4.1.2
+26/12/13 05:13:20 INFO SparkContext: OS info Linux, 6.18.58.1-microsoft-standard-WSL2, amd64
+26/12/13 05:13:20 INFO SparkContext: Java version 21.0.11+10-1-24.04.2-Ubuntu
+Setting Spark log level to "WARN".
+profiling history -> /home/jovyan/work/evidence/data_profile/history
+  working copy holds 107,923,388 event rows and 5,310,290 order lines (774s)
+  01a_event_duplicates_summary                      1 rows   344.9s
+  01b_event_duplicates_by_event_date                5 rows     4.2s
+  01c_event_duplicates_by_file                      8 rows     2.9s
+  02_event_types_by_layout                         10 rows    22.5s
+  03a_events_per_day                              732 rows    17.1s
+  03b_days_without_events                           0 rows    13.3s
+  03c_events_outside_history_period                 6 rows     6.7s
+  03d_events_on_quiet_days                          4 rows    79.3s
+  04a_arrival_lag_days_platform                     8 rows   102.2s
+  04b_arrival_month_vs_event_month                  4 rows   123.7s
+  05_event_price_vs_list_price                      2 rows    55.2s
+  06_customer_id_by_layout                          2 rows    12.7s
+  07_event_nulls_by_layout_and_type                10 rows    61.7s
+  08_event_category_values                          2 rows    66.8s
+  09_product_reference_integrity                    2 rows    18.9s
+  10a_top_products_by_events                       10 rows     2.9s

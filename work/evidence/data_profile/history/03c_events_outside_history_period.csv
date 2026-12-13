@@ -1,0 +1,7 @@
+source_layout,event_date,event_type,rows,earliest,latest
+clickstream_legacy,2024-09-30,cart_add,14,2024-09-30 23:42:21,2024-09-30 23:59:34
+clickstream_legacy,2024-09-30,page_view,99,2024-09-30 23:19:26,2024-09-30 23:59:42
+clickstream_platform,2026-10-01,add_to_cart,39,2026-10-01 00:00:21,2026-10-01 00:17:18
+clickstream_platform,2026-10-01,search,39,2026-10-01 00:00:01,2026-10-01 00:22:18
+clickstream_platform,2026-10-01,view,368,2026-10-01 00:00:01,2026-10-01 00:25:20
+clickstream_platform,2026-10-01,wishlist,24,2026-10-01 00:00:03,2026-10-01 00:16:20

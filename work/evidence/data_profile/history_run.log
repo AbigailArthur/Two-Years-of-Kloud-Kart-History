@@ -1,0 +1,44 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+26/12/13 06:15:58 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/12/13 06:16:02 INFO SparkContext: Running Spark version 4.1.2
+26/12/13 06:16:02 INFO SparkContext: OS info Linux, 6.18.58.1-microsoft-standard-WSL2, amd64
+26/12/13 06:16:02 INFO SparkContext: Java version 21.0.11+10-1-24.04.2-Ubuntu
+Setting Spark log level to "WARN".
+profiling history -> /home/jovyan/work/evidence/data_profile/history
+  reusing working copy /home/jovyan/lake/scratch/profiling/history
+  working copy holds 107,923,388 event rows and 5,310,290 order lines (12s)
+  01a_event_duplicates_summary                skipped: already written
+  01b_event_duplicates_by_event_date          skipped: already written
+  01c_event_duplicates_by_file                skipped: already written
+  02_event_types_by_layout                    skipped: already written
+  03a_events_per_day                          skipped: already written
+  03b_days_without_events                     skipped: already written
+  03c_events_outside_history_period           skipped: already written
+  03d_events_on_quiet_days                    skipped: already written
+  04a_arrival_lag_days_platform               skipped: already written
+  04b_arrival_month_vs_event_month            skipped: already written
+  05_event_price_vs_list_price                skipped: already written
+  06_customer_id_by_layout                    skipped: already written
+  07_event_nulls_by_layout_and_type           skipped: already written
+  08_event_category_values                    skipped: already written
+  09_product_reference_integrity              skipped: already written
+  10a_top_products_by_events                  skipped: already written
+  11a_order_line_duplicates_summary           skipped: already written
+  11b_order_line_duplicates_by_exports        skipped: already written
+  11c_status_change_on_reexport               skipped: already written
+  12a_status_by_export                        skipped: already written
+  12b_pending_by_days_before_export           skipped: already written
+  13a_order_value_checks                      skipped: already written
+  13b_order_promo_codes                       skipped: already written
+  13c_order_category_values                   skipped: already written
+  13d_top_customers_by_quantity               skipped: already written
+  14a_orders_vs_purchase_events               skipped: already written
+  14b_order_time_minus_purchase_time          skipped: already written
+  15a_corrections_summary                     skipped: already written
+  15b_corrections_match_to_order_lines        skipped: already written
+  15c_unmatched_corrections                   skipped: already written
+  16a_promotions_checks                       skipped: already written
+  16b_overlapping_promotions                  skipped: already written
+
+0 profiles written, 32 skipped as already written, in /home/jovyan/work/evidence/data_profile/history (30s)
