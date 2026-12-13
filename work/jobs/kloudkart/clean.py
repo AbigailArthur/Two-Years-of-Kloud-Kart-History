@@ -198,5 +198,7 @@ def clean_order_lines(raw: DataFrame, products: DataFrame,
                    "order_ts_as_exported", "order_ts_corrected",
                    "channel", "city", "status",
                    F.col("exported_at").cast("timestamp").alias("exported_at"),
-                   "export_date", "source_file"))
+                   "export_date", "source_file",
+                   # Filled in by Finance's corrections (ADR-0006).
+                   F.lit(None).cast("string").alias("correction_reason")))
     return curated, quarantine

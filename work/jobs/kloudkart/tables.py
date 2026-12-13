@@ -42,7 +42,9 @@ DEFINITIONS = {
             price_ghs DECIMAL(12,2), device STRING, city STRING, referrer STRING,
             order_id STRING, app_version STRING, source_platform STRING,
             in_history_period BOOLEAN, source_file STRING""",
-        "partitioned_by": "months(event_ts)",
+        # category was added later (ADR-0006) by partition evolution: files
+        # already written keep their monthly layout, new writes add category.
+        "partitioned_by": "months(event_ts), category",
         "write_order": "event_ts",
     },
     ORDER_LINES: {
@@ -53,8 +55,8 @@ DEFINITIONS = {
             corrected_by_finance BOOLEAN, promo_code STRING, order_ts TIMESTAMP,
             order_date DATE, order_ts_as_exported TIMESTAMP, order_ts_corrected BOOLEAN,
             channel STRING, city STRING, status STRING, exported_at TIMESTAMP,
-            export_date DATE, source_file STRING""",
-        "partitioned_by": "months(order_ts)",
+            export_date DATE, source_file STRING, correction_reason STRING""",
+        "partitioned_by": "months(order_ts), category",
         "write_order": "order_ts",
     },
     PRODUCTS: {
@@ -102,14 +104,38 @@ DEFINITIONS = {
 }
 
 
+def _evolve(spark: SparkSession, table: str, spec: dict) -> None:
+    """Bring an existing table up to its definition without rewriting any data.
+
+    A column in the definition but not in the table is added (existing rows
+    read it as null); a plain column in partitioned_by that the table is not
+    yet partitioned by is added as a partition field (files already written
+    keep their layout; new writes use the new one). Both change metadata only.
+    """
+    existing = set(spark.table(table).columns)
+    for field in spark.createDataFrame([], spec["columns"]).schema:
+        if field.name not in existing:
+            spark.sql(f"ALTER TABLE {table} ADD COLUMN {field.name} "
+                      f"{field.dataType.simpleString()}")
+    if "partitioned_by" in spec:
+        current = spark.table(f"{table}.partitions").schema["partition"].dataType.names
+        for name in (p.strip() for p in spec["partitioned_by"].split(",")):
+            if "(" not in name and name not in current:
+                spark.sql(f"ALTER TABLE {table} ADD PARTITION FIELD {name}")
+
+
 def ensure_tables(spark: SparkSession) -> None:
-    """Create the namespace and any missing table; never drops or replaces one."""
+    """Create the namespace and any missing table, and evolve existing ones.
+
+    Never drops, replaces or rewrites a table.
+    """
     spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {NAMESPACE}")
     properties = ", ".join(f"'{k}' = '{v}'" for k, v in COMMON_PROPERTIES.items())
     for table, spec in DEFINITIONS.items():
         partition = f"PARTITIONED BY ({spec['partitioned_by']})" if "partitioned_by" in spec else ""
         spark.sql(f"CREATE TABLE IF NOT EXISTS {table} ({spec['columns']}) "
                   f"USING iceberg {partition} TBLPROPERTIES ({properties})")
+        _evolve(spark, table, spec)
         if "write_order" in spec:
             # Rows are grouped by month and sorted by time within each file,
             # so a time-window query can skip files by their min/max. A month

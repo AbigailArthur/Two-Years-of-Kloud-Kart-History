@@ -1,0 +1,25 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+26/12/13 12:56:30 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+run 20261213T125632Z-e92579: rebuild all from dataset 'history'
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/12/13 12:56:39 INFO SparkContext: Running Spark version 4.1.2
+26/12/13 12:56:39 INFO SparkContext: OS info Linux, 6.18.58.1-microsoft-standard-WSL2, amd64
+26/12/13 12:56:39 INFO SparkContext: Java version 21.0.11+10-1-24.04.2-Ubuntu
+Setting Spark log level to "WARN".
+26/12/13 12:56:49 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+[20261213T125632Z-e92579] contract ...
+[20261213T125632Z-e92579] contract done in 5s  rows_in=113,233,678
+[20261213T125632Z-e92579] reference: products ...
+[20261213T125632Z-e92579] reference: products done in 4s  rows_in=1,200, rows_written=1,200, rows_quarantined=0
+[20261213T125632Z-e92579] reference: promotions ...
+[20261213T125632Z-e92579] reference: promotions done in 3s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261213T125632Z-e92579] events ...
+[20261213T125632Z-e92579] events done in 1078s  rows_in=107,923,388, rows_written=107,493,893, rows_quarantined=429,495
+[20261213T125632Z-e92579] order_lines ...
+[20261213T125632Z-e92579] order_lines done in 89s  rows_in=5,310,290, rows_written=5,089,479, rows_quarantined=220,811
+[20261213T125632Z-e92579] finance_corrections ...
+[20261213T125632Z-e92579] finance_corrections done in 24s  rows_in=1,891, rows_written=1,884, rows_quarantined=7
+[20261213T125632Z-e92579] promo_performance ...
+[20261213T125632Z-e92579] promo_performance done in 51s  rows_in=74, rows_written=74, rows_quarantined=0
+run 20261213T125632Z-e92579 ended after 1273s
+run 20261213T125632Z-e92579 succeeded

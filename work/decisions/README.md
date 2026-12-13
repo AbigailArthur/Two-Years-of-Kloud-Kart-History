@@ -14,6 +14,7 @@ here uses the template below.
 | [0001](0001-promotion-measurement-rules.md) | How promotion performance is measured | Accepted |
 | [0002](0002-curated-table-layout.md) | Layout of the curated tables | Accepted |
 | [0003](0003-duplicates-and-corrections.md) | How duplicates and Finance's corrections are applied | Accepted |
+| [0006](0006-requirement-changes-without-rebuild.md) | Applying the mid-lab requirement changes without rebuilding history | Accepted |
 
 ## Template
 

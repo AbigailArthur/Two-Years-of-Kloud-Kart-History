@@ -233,18 +233,22 @@ def apply_finance_corrections(spark: SparkSession, dataset_dir, log: RunLog) -> 
         tables.replace_quarantine(spark, stamp_quarantine(quarantine, log.run_id),
                                   [corrections.SOURCE], None)
         quarantined = quarantined_by_run(spark, log.run_id, corrections.SOURCE)
-        flagged = (spark.table(tables.ORDER_LINES)
-                   .filter(F.col("corrected_by_finance")).count())
-        if flagged != applied:
+        corrected = spark.table(tables.ORDER_LINES).filter(F.col("corrected_by_finance"))
+        flagged = corrected.count()
+        without_reason = corrected.filter(F.col("correction_reason").isNull()).count()
+        if flagged != applied or without_reason:
             raise ReconciliationError(
                 f"RECONCILIATION FAILED in finance_corrections: {applied:,} corrections "
-                f"apply, but {flagged:,} order lines are marked corrected")
+                f"apply, but {flagged:,} order lines are marked corrected and "
+                f"{without_reason:,} of them have no correction_reason")
+        tags = (f"tag {corrections.TAG_BEFORE}={outcome['before']}, "
+                if outcome["before"] else f"tag {corrections.TAG_BEFORE} unchanged, ")
+        tags += (f"tag {corrections.TAG_AFTER}={outcome['after']}"
+                 if outcome["after"] else f"tag {corrections.TAG_AFTER} unchanged")
         result.update(rows_in=raw.count(), rows_written=applied, rows_quarantined=quarantined,
                       snapshot_id=outcome["after"],
-                      detail=(f"lines changed this run: {outcome['lines_changed']:,}; "
-                              + (f"tag {corrections.TAG_BEFORE}={outcome['before']}, "
-                                 f"tag {corrections.TAG_AFTER}={outcome['after']}"
-                                 if outcome["lines_changed"] else "tags unchanged")))
+                      detail=(f"amounts changed this run: {outcome['lines_changed']:,}; "
+                              f"reasons filled in: {outcome['reasons_filled']:,}; {tags}"))
         check_reconciled("finance_corrections", result["rows_in"], applied, quarantined)
 
 
