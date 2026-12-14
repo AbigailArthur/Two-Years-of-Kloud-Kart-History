@@ -399,3 +399,31 @@ report: it is new logic that needs its own tests, and the remaining margins
 (1 s and 15 s) did not justify building it untested. The full rebuild would
 gain less, since it must measure every window anyway; its largest remaining
 cost is still the events write and the one read of the 9,199 raw files.
+
+## 5. After the drill rehearsal: the price check
+
+The rehearsal of the changed-export drill (`runbooks/recovery.md`, section 5)
+showed that an export in pesewas, with unchanged column names and types,
+passed every check and multiplied net revenue by five. The pipeline now checks
+every order export's prices against the catalogue before writing anything
+(step `order prices`). Measured on the full history with
+`rebuild --month 2026-09` (`pipeline_runs/history_month_2026-09_pricecheck.log`):
+
+| Step | Section 4 (run-6 code) | With the price check |
+|---|---|---|
+| contract and start-up | about 20 | about 19 |
+| order prices | - | 9 |
+| events | 69 | 71 |
+| order_lines | 26 | 29 |
+| finance_corrections | 19 | 16 |
+| promo_performance | 52 | 70 |
+| daily_category | 9 | 10 |
+| **Total** | **195 s** | **224 s** |
+
+The check itself costs 9 s, and passes on all 24 order export files of the
+history (every file's median price is exactly its list price,
+`drills/rehearsal_11_price_ratio_history.txt`). The other 20 s are run-to-run
+variation, mostly `promo_performance` (52 s and 70 s, same code); the next
+change in section 4 removes most of that step from a month run. The full
+rebuild was not re-measured; with the same 9 s it would take about 1,210 s.
+Catching a silent change in units is worth 9 s a run.

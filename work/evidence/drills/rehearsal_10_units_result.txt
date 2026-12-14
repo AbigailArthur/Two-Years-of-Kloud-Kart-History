@@ -1,0 +1,15 @@
+--- units run log:
+run 20261214T131608Z-ffc8f4 ended after 158s
+run 20261214T131608Z-ffc8f4 succeeded
+exit code 0
+--- before and after the pesewa export:
+daily net revenue now	564087542.51
+daily net revenue before	107470794.89
+promo discounts now	6269924.65
+promo discounts before	2481538.18
+FS2609A	7802.70	780270.00
+FS2609B	4280.88	428088.00
+FS2609C	26182.95	2618295.00
+events data files known to the history	375
+--- events files on disk:
+data files: 375, checksum files: 375

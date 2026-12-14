@@ -1,0 +1,12 @@
+--- runbook check on the recovery run:
+20261214T130736Z-ad0589	8	0	1
+--- tables after recovery (must equal the before-state):
+events	2156831	-1104573482476849551213
+order_lines	101727	-271706068314829755355
+daily_category	3645	22794653301725209379
+promo_performance	74	2481538
+--- scratch working copy after a successful run:
+removed
+--- maintenance with --orphan-hours 0:
+exit code 0
+run 20261214T131125Z-7b1f03: maintain all tables, keep 7 days, orphans older than 0 h

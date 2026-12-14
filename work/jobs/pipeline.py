@@ -19,6 +19,7 @@ Steps of a rebuild, each logged to lake.kloudkart.pipeline_runs:
 
     contract    every source file matches a known layout (else stop, exit 3)
     reference   products and promotions (--all only)
+    order prices every order export's prices are the catalogue's (else stop, exit 5)
     events      clean, remove duplicate copies, replace the month(s)
     order_lines latest export, one-hour fix, replace the month(s)
     finance_corrections  refuse awkward rows, tag, MERGE, tag (every rebuild)
@@ -325,6 +326,18 @@ def build_daily_category(spark: SparkSession, months: list[date] | None, log: Ru
                                  ", ".join(m.strftime("%Y-%m") for m in months))))
 
 
+def check_order_prices(spark: SparkSession, contract: sources.ContractResult,
+                       log: RunLog) -> None:
+    """Stop before events or order lines are written if an export's prices are not
+    the catalogue's: a change of units keeps names and types, so the schema
+    contract cannot see it (drill 2, runbooks/recovery.md section 5)."""
+    with log.step("order prices") as result:
+        clean.require_catalogue_prices(sources.read_order_lines(spark, contract),
+                                       spark.table(tables.PRODUCTS))
+        low, high = clean.PRICE_RATIO_LIMITS
+        result["detail"] = f"every order export's median price/list ratio within {low}-{high}"
+
+
 def rebuild(spark: SparkSession, args, contract: sources.ContractResult, log: RunLog) -> None:
     dataset_dir = settings.dataset_path(args.dataset)
     months = None if args.all else [args.month]
@@ -332,6 +345,7 @@ def rebuild(spark: SparkSession, args, contract: sources.ContractResult, log: Ru
         load_reference(spark, dataset_dir, log)
     elif spark.table(tables.PRODUCTS).limit(1).count() == 0:
         raise RuntimeError("the curated tables are empty: run 'rebuild --all' once first")
+    check_order_prices(spark, contract, log)
     load_events(spark, contract, months, log)
     load_order_lines(spark, contract, months, log)
     apply_finance_corrections(spark, dataset_dir, log)

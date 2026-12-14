@@ -30,7 +30,7 @@ Use `--driver-memory 3g`: at 4g the container runs out of memory (runtime_report
 | 1 | Unexpected error | Read the error (section 1), fix the cause, re-run |
 | 3 | **Schema contract failed**: an export's columns changed | Section 5. Nothing was written |
 | 4 | **Reconciliation failed**: rows in ≠ written + quarantined | Do not publish. Read the step's detail, find the lost rows |
-| 5 | **Value contract failed**: an unknown event type, status or channel | Find out what the new value means, then add it to `jobs/kloudkart/clean.py` |
+| 5 | **Value contract failed**: an unknown event type, status or channel, or an order export whose prices are not the catalogue's (step `order prices`) | Section 5 |
 | 137 | Killed (out of memory, or stopped from outside) | Section 2 |
 
 ## 1. Did the run finish?
@@ -42,11 +42,13 @@ docker compose exec spark bash -c 'ps -eo args | grep [p]ipeline.py || echo no p
 ```
 
 What did the last runs do? Every step writes one row to `pipeline_runs` when it
-ends. A run **finished** only if its last step (`promo_performance` for a
-rebuild, `maintain: pipeline_runs` for maintenance) succeeded:
+ends. A run **finished** only if its last step (`daily_category` for a
+rebuild, `maintain: pipeline_runs` for maintenance) succeeded. A run stopped by
+the schema contract (exit 3) writes no row at all: the check runs before the
+run log opens, so its message in the job log or terminal is the only trace.
 
 ```powershell
-docker compose exec spark spark-sql -S -e "SELECT run_id, command, scope, count(*) AS steps_logged, sum(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_steps, max(CASE WHEN step IN ('promo_performance', 'maintain: pipeline_runs') AND status = 'succeeded' THEN 1 ELSE 0 END) AS finished, max(finished_at) AS last_step_ended FROM lake.kloudkart.pipeline_runs GROUP BY run_id, command, scope ORDER BY run_id DESC LIMIT 5" 2>$null
+docker compose exec spark spark-sql -S -e "SELECT run_id, command, scope, count(*) AS steps_logged, sum(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_steps, max(CASE WHEN step IN ('daily_category', 'maintain: pipeline_runs') AND status = 'succeeded' THEN 1 ELSE 0 END) AS finished, max(finished_at) AS last_step_ended FROM lake.kloudkart.pipeline_runs GROUP BY run_id, command, scope ORDER BY run_id DESC LIMIT 5" 2>$null
 ```
 
 - `finished = 1`: the run completed and every step reconciled.
@@ -75,10 +77,25 @@ docker compose exec spark spark-sql -S -e "SELECT committed_at, snapshot_id, ope
 ```
 
 The newest snapshot is from before the kill: the killed write is not there.
-What *can* be inconsistent is **between** tables: a rebuild writes events, then
-order lines, then corrections, then promotions, each committed on its own. A run
-killed after events but before `promo_performance` leaves new events with old
-promotion figures. That is why the next step is always a full re-run.
+To prove nothing Adwoa reads changed, compare each table's row count and
+checksum with a version from before the run started (time travel, here to a
+moment between the last good run and the killed one); leave out the
+`built_by_run` column of `promo_performance` and `daily_category`, which every
+run changes:
+
+```powershell
+$cols = "day, category, events, views, cart_adds, purchases, searches, wishlists, order_lines, orders, gross_revenue_ghs, net_revenue_ghs, pending_revenue_ghs, discount_given_ghs"
+$t = "2026-12-14 12:40:00"   # after the last good run ended, before the killed one started
+docker compose exec spark spark-sql -S -e "SELECT 'events now', count(*), sum(cast(xxhash64(*) AS decimal(38,0))) FROM lake.kloudkart.events UNION ALL SELECT 'events before', count(*), sum(cast(xxhash64(*) AS decimal(38,0))) FROM lake.kloudkart.events TIMESTAMP AS OF '$t' UNION ALL SELECT 'daily now', count(*), sum(cast(xxhash64($cols) AS decimal(38,0))) FROM lake.kloudkart.daily_category UNION ALL SELECT 'daily before', count(*), sum(cast(xxhash64($cols) AS decimal(38,0))) FROM lake.kloudkart.daily_category TIMESTAMP AS OF '$t'" 2>$null
+```
+
+What *can* be inconsistent is **between** tables: a rebuild writes products
+and promotions, then events, then order lines, then corrections, promotions'
+figures and the daily table, each committed on its own. A run killed after
+events but before `daily_category` leaves new events with old figures. (In the
+drill rehearsal the killed run had already re-committed `products` and
+`promotions`, with unchanged content.) That is why the next step is always a
+full re-run.
 
 **Recover:**
 
@@ -110,7 +127,26 @@ docker compose exec spark bash -c 'rm -rf /home/jovyan/lake/scratch/pipeline && 
 docker compose exec spark spark-submit --driver-memory 3g /home/jovyan/work/jobs/pipeline.py maintain --orphan-hours 0
 ```
 
-Each table's line in the run log shows `orphan files removed N`.
+The count is in each table's `detail` in `pipeline_runs` (the job log shows
+only row counts):
+
+```powershell
+docker compose exec spark spark-sql -S -e "SELECT step, detail FROM lake.kloudkart.pipeline_runs WHERE run_id = (SELECT max(run_id) FROM lake.kloudkart.pipeline_runs) ORDER BY step" 2>$null
+```
+
+`orphan files removed N` counts data files. On disk a killed write leaves twice
+as many files, because the local file system keeps a `.crc` checksum beside
+each data file; they are deleted together. The cleanup is complete when the
+data files on disk equal the files the table's history knows (here for
+`events`):
+
+```powershell
+docker compose exec spark spark-sql -S -e "SELECT count(DISTINCT file_path) FROM lake.kloudkart.events.all_data_files" 2>$null
+docker compose exec spark bash -c 'find /home/jovyan/lake/warehouse/kloudkart/events/data -name \*.parquet | wc -l'
+```
+
+`--dry-run` cannot preview this: Iceberg refuses a dry run below 24 hours, so
+`--orphan-hours 0` always deletes.
 
 ## 3. Re-run one month safely
 
@@ -138,7 +174,7 @@ last good numbers back now, before the cause is fixed.
 
 ```powershell
 $t = "2026-12-13 12:20:00"   # last_step_ended of the good run
-foreach ($table in "events", "order_lines", "products", "promotions", "promo_performance", "quarantine") {
+foreach ($table in "events", "order_lines", "products", "promotions", "promo_performance", "daily_category", "quarantine") {
     docker compose exec spark spark-sql -S -e "CALL lake.system.rollback_to_timestamp('kloudkart.$table', TIMESTAMP '$t')" 2>$null
 }
 ```
@@ -173,3 +209,36 @@ Nothing has been written. Do not edit or move the file: it is evidence.
 
 If it is not intended, the run stays stopped until the export is fixed;
 yesterday's tables are still complete and correct.
+
+**A change the column names and types do not show.** If a column keeps its name
+and type but changes meaning (prices in pesewas instead of cedis), the schema
+contract passes. Prices are therefore checked too: step `order prices`, before
+anything but the reference tables is written, compares every order export's
+typical `unit_price_ghs` with the catalogue's list price (in the history every
+file's median ratio is exactly 1.0). A file outside 0.5 to 2 stops the run with
+exit code 5:
+
+    [run] order prices FAILED after 3s
+    VALUE CONTRACT FAILED: in 1 order export file(s) the typical unit_price_ghs is not the catalogue's list price (median price/list ratio outside 0.5-2.0; 100 means pesewas). The run stopped before writing events or order lines.
+          file:/home/jovyan/data/history/orders/export_date=2026-10-03/part-00000.parquet (median 100)
+
+Nothing Adwoa reads has changed (`products` and `promotions` were re-written
+from the same files). Steps 1 to 3 above apply: confirm the change with the
+export's owner; if pesewas are intended, add a layout for them with the
+conversion, and an ADR.
+
+Other columns can change meaning without a check catching it. After any run
+that follows a new export, compare the run's totals with the previous run's
+before telling anyone (section 4, step 3): in the drill rehearsal, an export in
+pesewas raised net revenue from 107 M to 564 M GHS with every other check
+passing.
+
+## Tested
+
+Rehearsed on 14 December 2026 on a copy of the development data, in its own
+namespace (`evidence/drills/`): a rebuild killed while writing `events`
+(sections 1 and 2), and new order exports with a renamed column, a changed type
+and prices in pesewas (section 5). The rehearsal corrected this runbook: the
+finished check named the wrong last step, the rollback list missed
+`daily_category`, the orphan count was not where it said, and price changes
+were not caught at all.

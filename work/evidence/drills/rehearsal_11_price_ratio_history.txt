@@ -1,0 +1,2 @@
+per file median ratio	24	1.0	1.0
+all lines: 1st and 99th percentile	5078706	1.0	1.0

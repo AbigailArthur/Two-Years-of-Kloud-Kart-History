@@ -1,0 +1,16 @@
+=== pesewa export present: must stop with exit code 5 ===
+run 20261214T133936Z-8b2e38: rebuild all from dataset '/home/jovyan/lake/scratch/drill/dev_changed'
+[20261214T133936Z-8b2e38] contract ...
+[20261214T133936Z-8b2e38] contract done in 3s  rows_in=2,276,329
+[20261214T133936Z-8b2e38] reference: products ...
+[20261214T133936Z-8b2e38] reference: products done in 4s  rows_in=1,200, rows_written=1,200, rows_quarantined=0
+[20261214T133936Z-8b2e38] reference: promotions ...
+[20261214T133936Z-8b2e38] reference: promotions done in 2s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261214T133936Z-8b2e38] order prices ...
+[20261214T133936Z-8b2e38] order prices FAILED after 3s
+VALUE CONTRACT FAILED: in 1 order export file(s) the typical unit_price_ghs is not the catalogue's list price (median price/list ratio outside 0.5-2.0; 100 means pesewas). The run stopped before writing events or order lines.
+      file:/home/jovyan/lake/scratch/drill/dev_changed/orders/export_date=2026-10-03/drill_units.parquet (median 100)
+run 20261214T133936Z-8b2e38 ended after 22s
+exit code 5
+=== drill export removed ===
+removed /home/jovyan/lake/scratch/drill/dev_changed/orders/export_date=2026-10-03

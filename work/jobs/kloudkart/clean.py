@@ -48,6 +48,14 @@ QUARANTINE_COLUMNS = ["source", "reason", "record_key", "month", "source_file", 
 
 MONEY = "decimal(12,2)"
 
+# Order lines record the catalogue list price, with the discount in its own
+# column (data_findings.md). In every export file of the history the typical
+# line costs its list price (evidence/drills/rehearsal_11_price_ratio_history.txt).
+# A file whose median price/list ratio is outside these limits is in other
+# units (pesewas: 100) or another column, with names and types unchanged, so the
+# schema contract cannot see it; it would publish wrong revenue (drill 2).
+PRICE_RATIO_LIMITS = (0.5, 2.0)
+
 
 class ValueContractError(RuntimeError):
     """A column holds a value the cleaning rules do not know how to handle."""
@@ -66,6 +74,25 @@ def _require_known_values(frame: DataFrame, column: str, allowed, what: str) -> 
         raise ValueContractError(
             f"VALUE CONTRACT FAILED: unknown {what} {sorted(map(str, unknown))} in column "
             f"'{column}'. Add them to kloudkart/clean.py only once their meaning is known.")
+
+
+def require_catalogue_prices(raw: DataFrame, products: DataFrame) -> None:
+    """Stop if any export file's typical price is far from the catalogue's list price."""
+    low, high = PRICE_RATIO_LIMITS
+    ratio = F.col("unit_price_ghs").cast("double") / F.col("list_price_ghs").cast("double")
+    files = (raw.filter(F.col("unit_price_ghs") > 0)
+             .join(F.broadcast(products.select("product_id", "list_price_ghs")), "product_id")
+             .groupBy("source_file")
+             .agg(F.percentile_approx(ratio, 0.5).alias("median_ratio"))
+             .filter((F.col("median_ratio") < low) | (F.col("median_ratio") > high))
+             .orderBy("source_file").limit(20).collect())
+    if files:
+        shown = "\n      ".join(f"{row.source_file} (median {row.median_ratio:g})" for row in files)
+        raise ValueContractError(
+            f"VALUE CONTRACT FAILED: in {len(files)} order export file(s) the typical "
+            f"unit_price_ghs is not the catalogue's list price (median price/list ratio "
+            f"outside {low}-{high}; 100 means pesewas). The run stopped before writing "
+            f"events or order lines.\n      {shown}")
 
 
 # ------------------------------------------------------------------ events
@@ -148,7 +175,8 @@ def clean_order_lines(raw: DataFrame, products: DataFrame,
     - app orders recorded one hour late are corrected, the exported time kept
       (ADR-0001, decision 3, finding 3)
     - one numeric customer_id (finding 10)
-    - unknown statuses or channels stop the run
+    - unknown statuses or channels stop the run (prices are checked before any
+      table is written: require_catalogue_prices)
     """
     _require_known_values(raw, "status", KNOWN_STATUSES, "order statuses")
     _require_known_values(raw, "channel", KNOWN_CHANNELS, "order channels")

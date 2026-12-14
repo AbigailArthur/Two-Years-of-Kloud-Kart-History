@@ -1,0 +1,22 @@
+--- job log, last lines:
+[20261214T125412Z-aa8ed8] reference: promotions ...
+[20261214T125412Z-aa8ed8] reference: promotions done in 3s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261214T125412Z-aa8ed8] events ...
+exit code 137
+--- runbook check: did it finish? / steps of the killed run / events history:
+20261214T125412Z-aa8ed8	rebuild	all	3	0	0	2026-12-14 12:54:32.573327
+20261214T122957Z-fccf49	rebuild	all	8	0	1	2026-12-14 12:33:36.064076
+contract	succeeded	NULL	2026-12-14 12:54:23.879141
+reference: products	succeeded	1200	2026-12-14 12:54:29.996477
+reference: promotions	succeeded	74	2026-12-14 12:54:32.573327
+2026-12-14 12:32:21.607	8630627529079035013	overwrite
+--- what Adwoa sees now (compare with the before-state):
+events	2156831	-1104573482476849551213
+order_lines	101727	-271706068314829755355
+daily_category	3645	-197496366636767452295
+promo_performance	74	2481538
+--- left behind:
+Spark jobs still running: 0
+events/data: 102 files written by the killed job
+events/metadata: 0 files written by the killed job
+51M	/home/jovyan/lake/scratch/pipeline/events_raw

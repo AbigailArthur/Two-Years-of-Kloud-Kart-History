@@ -1,0 +1,17 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+26/12/14 12:54:11 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+run 20261214T125412Z-aa8ed8: rebuild all from dataset '/home/jovyan/lake/scratch/drill/dev_copy'
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/12/14 12:54:15 INFO SparkContext: Running Spark version 4.1.2
+26/12/14 12:54:15 INFO SparkContext: OS info Linux, 6.18.58.1-microsoft-standard-WSL2, amd64
+26/12/14 12:54:15 INFO SparkContext: Java version 21.0.11+10-1-24.04.2-Ubuntu
+Setting Spark log level to "WARN".
+26/12/14 12:54:23 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+[20261214T125412Z-aa8ed8] contract ...
+[20261214T125412Z-aa8ed8] contract done in 3s  rows_in=2,271,096
+[20261214T125412Z-aa8ed8] reference: products ...
+[20261214T125412Z-aa8ed8] reference: products done in 3s  rows_in=1,200, rows_written=1,200, rows_quarantined=0
+[20261214T125412Z-aa8ed8] reference: promotions ...
+[20261214T125412Z-aa8ed8] reference: promotions done in 3s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261214T125412Z-aa8ed8] events ...
+exit code 137

@@ -1,0 +1,28 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+26/12/14 13:16:06 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+run 20261214T131608Z-ffc8f4: rebuild all from dataset '/home/jovyan/lake/scratch/drill/dev_changed'
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/12/14 13:16:11 INFO SparkContext: Running Spark version 4.1.2
+26/12/14 13:16:11 INFO SparkContext: OS info Linux, 6.18.58.1-microsoft-standard-WSL2, amd64
+26/12/14 13:16:11 INFO SparkContext: Java version 21.0.11+10-1-24.04.2-Ubuntu
+Setting Spark log level to "WARN".
+26/12/14 13:16:21 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+[20261214T131608Z-ffc8f4] contract ...
+[20261214T131608Z-ffc8f4] contract done in 3s  rows_in=2,276,329
+[20261214T131608Z-ffc8f4] reference: products ...
+[20261214T131608Z-ffc8f4] reference: products done in 3s  rows_in=1,200, rows_written=1,200, rows_quarantined=0
+[20261214T131608Z-ffc8f4] reference: promotions ...
+[20261214T131608Z-ffc8f4] reference: promotions done in 2s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261214T131608Z-ffc8f4] events ...
+[20261214T131608Z-ffc8f4] events done in 79s  rows_in=2,165,073, rows_written=2,156,831, rows_quarantined=8,242
+[20261214T131608Z-ffc8f4] order_lines ...
+[20261214T131608Z-ffc8f4] order_lines done in 10s  rows_in=111,256, rows_written=101,727, rows_quarantined=9,529
+[20261214T131608Z-ffc8f4] finance_corrections ...
+[20261214T131608Z-ffc8f4] finance_corrections done in 9s  rows_in=35, rows_written=28, rows_quarantined=7
+[20261214T131608Z-ffc8f4] promo_performance ...
+[20261214T131608Z-ffc8f4] promo_performance done in 27s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261214T131608Z-ffc8f4] daily_category ...
+[20261214T131608Z-ffc8f4] daily_category done in 10s  rows_in=2,258,558, rows_written=3,645, rows_quarantined=0
+run 20261214T131608Z-ffc8f4 ended after 158s
+run 20261214T131608Z-ffc8f4 succeeded
+exit code 0

@@ -54,8 +54,8 @@ with its reason.
 ## Do you need to pay for a cluster?
 
 **Not today.** One ordinary computer with 4 processors and 6 GB of memory
-rebuilds the full two years in 20 minutes and updates a month in just over 3,
-with every check passing. A second, independent calculation produced the same
+rebuilds the full two years in about 20 minutes and updates a month in under
+4, with every check passing. A second, independent calculation produced the same
 promotion figures to the last pesewa. At **three times today's volume** that
 computer runs out of memory or takes about an hour and a half; the cheaper
 answer then is a computer with more memory, not a cluster. A 2 GB laptop

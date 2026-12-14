@@ -1,0 +1,30 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+26/12/14 13:40:02 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+run 20261214T134004Z-d055b5: rebuild all from dataset '/home/jovyan/lake/scratch/drill/dev_changed'
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/12/14 13:40:07 INFO SparkContext: Running Spark version 4.1.2
+26/12/14 13:40:07 INFO SparkContext: OS info Linux, 6.18.58.1-microsoft-standard-WSL2, amd64
+26/12/14 13:40:07 INFO SparkContext: Java version 21.0.11+10-1-24.04.2-Ubuntu
+Setting Spark log level to "WARN".
+26/12/14 13:40:17 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+[20261214T134004Z-d055b5] contract ...
+[20261214T134004Z-d055b5] contract done in 4s  rows_in=2,271,096
+[20261214T134004Z-d055b5] reference: products ...
+[20261214T134004Z-d055b5] reference: products done in 4s  rows_in=1,200, rows_written=1,200, rows_quarantined=0
+[20261214T134004Z-d055b5] reference: promotions ...
+[20261214T134004Z-d055b5] reference: promotions done in 2s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261214T134004Z-d055b5] order prices ...
+[20261214T134004Z-d055b5] order prices done in 3s  
+[20261214T134004Z-d055b5] events ...
+[20261214T134004Z-d055b5] events done in 86s  rows_in=2,165,073, rows_written=2,156,831, rows_quarantined=8,242
+[20261214T134004Z-d055b5] order_lines ...
+[20261214T134004Z-d055b5] order_lines done in 13s  rows_in=106,023, rows_written=101,727, rows_quarantined=4,296
+[20261214T134004Z-d055b5] finance_corrections ...
+[20261214T134004Z-d055b5] finance_corrections done in 11s  rows_in=35, rows_written=28, rows_quarantined=7
+[20261214T134004Z-d055b5] promo_performance ...
+[20261214T134004Z-d055b5] promo_performance done in 28s  rows_in=74, rows_written=74, rows_quarantined=0
+[20261214T134004Z-d055b5] daily_category ...
+[20261214T134004Z-d055b5] daily_category done in 9s  rows_in=2,258,558, rows_written=3,645, rows_quarantined=0
+run 20261214T134004Z-d055b5 ended after 173s
+run 20261214T134004Z-d055b5 succeeded
+exit code 0

@@ -1,0 +1,18 @@
+=== rename ===
+wrote 5233 order lines (rename) to /home/jovyan/lake/scratch/drill/dev_changed/orders/export_date=2026-10-03, re-exporting export_date=2026-10-02
+run 20261214T131552Z-b5a120: rebuild all from dataset '/home/jovyan/lake/scratch/drill/dev_changed'
+SCHEMA CONTRACT FAILED - nothing was read. Each file must match a layout in kloudkart/schemas.py.
+  1 file(s): columns differ from orders_platform: missing discount_ghs; unexpected discount_amount_ghs (decimal128(12, 2))
+      /home/jovyan/lake/scratch/drill/dev_changed/orders/export_date=2026-10-03/drill_rename.parquet
+exit code 3
+=== retype ===
+removed /home/jovyan/lake/scratch/drill/dev_changed/orders/export_date=2026-10-03
+wrote 5233 order lines (retype) to /home/jovyan/lake/scratch/drill/dev_changed/orders/export_date=2026-10-03, re-exporting export_date=2026-10-02
+run 20261214T131559Z-224904: rebuild all from dataset '/home/jovyan/lake/scratch/drill/dev_changed'
+SCHEMA CONTRACT FAILED - nothing was read. Each file must match a layout in kloudkart/schemas.py.
+  1 file(s): columns differ from orders_platform: changed type unit_price_ghs decimal128(12, 2) -> double
+      /home/jovyan/lake/scratch/drill/dev_changed/orders/export_date=2026-10-03/drill_retype.parquet
+exit code 3
+=== units ===
+removed /home/jovyan/lake/scratch/drill/dev_changed/orders/export_date=2026-10-03
+wrote 5233 order lines (units) to /home/jovyan/lake/scratch/drill/dev_changed/orders/export_date=2026-10-03, re-exporting export_date=2026-10-02
