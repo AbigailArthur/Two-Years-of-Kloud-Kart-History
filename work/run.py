@@ -41,6 +41,19 @@ def compose(*args: str, capture: bool = True) -> str:
     return (done.stdout or "").strip()
 
 
+def start_spark() -> bool:
+    """Start the Spark container; if Docker refuses, say why instead of waiting."""
+    done = subprocess.run(["docker", "compose", "up", "-d", "spark"], cwd=ROOT, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
+    if "spark" in compose("ps", "--status", "running", "--services").split():
+        return True
+    said = (done.stderr or done.stdout).strip().splitlines()[-3:]
+    print("STOP: the Spark container did not start. Docker said:\n   " + "\n   ".join(said))
+    print("   (a port already in use usually means another project's containers are running:"
+          " stop them with 'docker compose stop' in that project's folder)")
+    return False
+
+
 def job_running() -> bool:
     return compose("exec", "spark", "bash", "-c", "ps -eo args | grep -c [p]ipeline.py") not in ("", "0")
 
@@ -51,10 +64,16 @@ def run_job(label: str, command: str, log: Path) -> int:
     compose("exec", "-d", "spark", "bash", "-c",
             f"{command} > {inside} 2>&1; echo exit code $? >> {inside}")
     print(f"\n== {label}  (log: {log.relative_to(ROOT)})")
-    shown = 0
+    shown, waited = 0, 0
     while True:
         time.sleep(10)
-        lines = log.read_text(encoding="utf-8", errors="replace").splitlines() if log.exists() else []
+        waited += 10
+        if not log.exists():
+            if waited >= 120:
+                print("   STOP: no log after 2 minutes, so the job did not start")
+                return 1
+            continue
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
         for line in lines[shown:]:
             if re.search(r" done in | FAILED|ended after|^exit code", line):
                 print("   " + line)
@@ -71,7 +90,8 @@ def main() -> int:
     if args.month and not re.fullmatch(r"\d{4}-\d{2}", args.month):
         parser.error("--month looks like 2026-09")
 
-    compose("up", "-d", "spark")
+    if not start_spark():
+        return 1
     if job_running():
         print("STOP: a pipeline job is already running; run one at a time")
         return 1
