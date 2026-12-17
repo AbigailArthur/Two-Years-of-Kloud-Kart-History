@@ -6,8 +6,9 @@ from, so a reviewer can check them without rerunning anything.
 
 ## Measurement template
 
-No shared measurement template was supplied with the lab resources, so every
-section of this report uses the same headings:
+The brief refers to shared templates in `Resources/templates.md`; that file
+was not among the resources provided (only `README.md`), so every section of
+this report uses the same headings:
 
 | Heading | What it records |
 |---|---|
@@ -145,9 +146,9 @@ under 20 minutes, and where does the time go?
 |---|---|
 | Container | Compose service `spark`: 6 GiB memory, 4 CPUs (`cpu.max` 400000 100000, checked) |
 | Spark | 4.1.2 in local mode (driver and executors in one JVM), Iceberg 1.11.0 |
-| Driver memory | 3 GiB (`--driver-memory 3g`). The 4 GiB in `spark-defaults.conf` left too little room for Python and off-heap memory: a profiling run at 4 GiB was killed by the kernel (`evidence/data_profile/history/history_run_attempt2_oom.log`) |
+| Driver memory | 3 GiB (`--driver-memory 3g`). The 4 GiB in `spark-defaults.conf` left too little room for Python and off-heap memory: a profiling run at 4 GiB was killed by the kernel (`evidence/data_profile/history_run_attempt2_oom.log`) |
 | Dataset | `history`, cohort `cohort_1`, scale 1.0: 113,233,678 raw rows in 9,255 files (2.16 GB) |
-| Spark settings | Defaults (adaptive query execution on, 200 shuffle partitions), except where a change below says otherwise |
+| Spark settings | Defaults (adaptive query execution on, 200 shuffle partitions), except where a change below says otherwise; both measured off and on in section 6 |
 
 ### Method
 
@@ -427,3 +428,137 @@ variation, mostly `promo_performance` (52 s and 70 s, same code); the next
 change in section 4 removes most of that step from a month run. The full
 rebuild was not re-measured; with the same 9 s it would take about 1,210 s.
 Catching a silent change in units is worth 9 s a run.
+
+## 6. File layout and shuffle settings, measured
+
+### Question
+
+Which file layout serves Nana's, Adwoa's and Module 5B's queries best (file
+size and count, compression, sort order, partitioning), what does table
+maintenance change, and do adaptive execution and the shuffle partition count
+matter for Adwoa's questions?
+
+### Setup
+
+Same container and limits as section 2 (4 CPUs, 6 GiB, driver 3 GiB). One busy
+month, November 2025 (4,670,547 events, with Black Friday and flash sales),
+copied from `lake.kloudkart.events` into seven layouts in a throwaway namespace
+`lake.layout_lab`, dropped afterwards. Every layout has the same rows and
+columns; only how they are written differs.
+
+### Method
+
+`benchmarks/layout_and_shuffle.py`, one run, report in
+`evidence/tuning/layout_and_shuffle.txt` (log `layout_and_shuffle.log`). Three
+queries per layout, each the median of three runs:
+
+| Query | Stands for |
+|---|---|
+| promo window | Flash sale FS2511A, two hours: Nana's promotion questions |
+| day x category | Every day of the month by category: Adwoa's questions |
+| last day | One day, by category: what Module 5B adds and reads |
+
+Bytes and files scanned come from Iceberg's own scan metrics on each query's
+plan (`total data file size`, `number of result data files`, `number of
+skipped data files`). Spark's stage "input bytes" are not used: they do not
+count what the Iceberg reader reads, and a first run showed 0.0 MB for every
+Iceberg layout.
+
+### Results
+
+**Files, size and write time**
+
+| Layout | Files | MB | Avg file (MB) | Write (s) |
+|---|---|---|---|---|
+| 1,000 small files (as delivered, before compaction) | 1,000 | 104.4 | 0.1 | 72 |
+| Month, unsorted, zstd | 4 | 62.6 | 15.7 | 30 |
+| **Month, sorted by time, zstd** | **4** | **62.8** | **15.7** | **27** |
+| Month, sorted, snappy | 4 | 93.2 | 23.3 | 37 |
+| Month, sorted, gzip | 4 | 62.7 | 15.7 | 49 |
+| Day, sorted, zstd | 30 | 61.3 | 2.0 | 31 |
+| **Month and category, sorted, zstd (the tables as built)** | **6** | **63.3** | **10.5** | **30** |
+
+**Queries (seconds; MB and files scanned)**
+
+| Layout | promo window | day x category | last day | Files skipped (promo window) |
+|---|---|---|---|---|
+| 1,000 small files | 8.24 s, 104.4 MB, 1,000 files | 11.53 s | 6.09 s | 0 |
+| Month, unsorted | 0.64 s, 62.6 MB, 4 files | 1.83 s | 0.56 s | 0 |
+| Month, sorted, zstd | 0.41 s, 62.8 MB, 4 files | 1.54 s | 0.37 s | 0 |
+| Month, sorted, snappy | 1.16 s, 93.2 MB, 4 files | 2.29 s | 0.78 s | 0 |
+| Month, sorted, gzip | 0.62 s, 62.7 MB, 4 files | 2.55 s | 1.22 s | 0 |
+| Day, sorted | 0.28 s, **2.6 MB, 1 file** | 1.66 s, 61.3 MB, 30 files | 0.25 s, 1.6 MB | **29 of 30** |
+| Month and category, sorted | 0.41 s, 63.3 MB, 6 files | 1.58 s | 0.43 s | 0 |
+
+**Maintenance on the small-files layout**
+
+| | Files | MB | promo window | day x category |
+|---|---|---|---|---|
+| Before compaction | 1,000 | 104.4 | 4.09 s | 8.04 s |
+| After `rewrite_data_files` | 1 | 96.9 | 0.67 s | 2.63 s |
+
+Expiring the pre-compaction snapshot (`expire_snapshots`, newest kept) deleted
+the 1,000 replaced files from disk; until then they stay for time travel.
+
+**Shuffle settings: Adwoa's last-90-days question on the full events table**
+(223.8 MB in 33 files scanned in every row)
+
+| Settings | Seconds | Tasks |
+|---|---|---|
+| Adaptive execution off, 200 shuffle partitions | 5.36 | 217 |
+| **Adaptive execution on, 200 shuffle partitions (kept)** | **4.53** | **18** |
+| Adaptive execution off, 8 shuffle partitions | 3.58 | 18 |
+| Adaptive execution on, 8 shuffle partitions | 3.54 | 11 |
+
+### Why
+
+- **Small files** cost time per file, not per byte: 1,000 files of 0.1 MB took
+  251 tasks and 8.2 s for the same two hours that 4 files answer in 0.4 s, and
+  are 66% larger, because each file repeats its own metadata and compresses
+  less. This is the shape of the raw exports (finding 11).
+- **Compression:** zstd and gzip give the same size (62.7 to 62.8 MB); snappy
+  is 48% larger and its queries were slower, since they read more bytes. gzip
+  was the slowest to write (49 s against 27 s) and among the slowest to read.
+- **Sorting** inside a file lets Parquet skip row groups by their time
+  statistics: the two-hour window took 0.41 s sorted against 0.64 s unsorted,
+  with the same files. It does not skip whole **files**: the month is split
+  across four writers that each receive rows from the whole month (ADR-0005),
+  so every file covers all of November.
+- **Day partitions** are the only layout that skips files for a time window:
+  29 of 30 files skipped, 2.6 MB scanned instead of 62.8 MB. The gain in time
+  is small at today's size (0.28 s against 0.41 s), and it costs 30 files of
+  2 MB per month (730 partitions over two years) where a month is 4 to 6 files.
+- **Adaptive execution** merges the 200 near-empty shuffle partitions of a
+  small aggregation into a few (217 tasks to 18), 15% faster. Setting 8
+  partitions by hand was faster still, but only because today's data is small;
+  that number would have to be re-tuned as volume triples, and it is global, so
+  it would starve the large shuffles of the rebuild (section 2).
+
+### What it means
+
+- The tables keep month (and category) partitions, sorted by time, zstd,
+  about 128 MB target files (ADR-0002): within a few tenths of a second of the
+  best layout on every query, the fewest files, and the month is the unit that
+  is reprocessed.
+- **Compaction matters most.** Small files are the one layout choice that
+  costs whole seconds; `maintain` compacts them (6x faster here) and expiry
+  then frees the disk.
+- **The trade-off we accept:** a two-hour query reads the whole month's files
+  (63 MB here, about 190 MB at three times the volume) and skips inside them.
+  Day partitions would cut that to 1/30 for promotion and Module 5B queries.
+  If those queries become the bottleneck, Iceberg can switch new data to day
+  partitions by partition evolution without rewriting history (as ADR-0006
+  did for category), or a range-distributed write can give each file its own
+  time range at the cost of a sort shuffle in the rebuild.
+- Adwoa's day-by-category questions are answered faster still by
+  `daily_category` (0.3 s for 90 days, `improvement.md`).
+- Adaptive execution stays on; no shuffle partition count is hard-coded.
+
+### Caveats
+
+- One month, not two years: sizes and times scale with volume, but file counts
+  per partition are the same for every month.
+- Times under a second vary by tenths between runs; differences that small
+  are not used as evidence. "MB scanned" is the size of the files opened, not
+  the bytes inside them that were decoded after column and row-group skipping.
+

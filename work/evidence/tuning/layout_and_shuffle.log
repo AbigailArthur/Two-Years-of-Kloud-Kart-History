@@ -1,0 +1,269 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+26/12/17 14:18:14 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/12/17 14:18:18 INFO SparkContext: Running Spark version 4.1.2
+26/12/17 14:18:18 INFO SparkContext: OS info Linux, 6.18.58.1-microsoft-standard-WSL2, amd64
+26/12/17 14:18:18 INFO SparkContext: Java version 21.0.11+10-1-24.04.2-Ubuntu
+Setting Spark log level to "WARN".
+# File layout and shuffle settings, measured (2026-12-17 14:19 UTC)
+
+Spark 4.1.2, local mode in the pinned container (4 CPUs, 6 GB), driver 3 GB.
+Month copied: 2025-11 from lake.kloudkart.events: 4,670,547 events. Promotion window: FS2511A, 2025-11-16 19:00:00 to 2025-11-16 21:00:00. Last day: 2025-11-30.
+Each query: median of 3 runs. MB scanned and files read or skipped: Iceberg's scan metrics on the first run's plan; tasks: Spark UI stage metrics.
+
+scan metrics available: ['number of equality delete files', 'number of file splits read', 'number of indexed delete files', 'number of output rows', 'number of positional delete files', 'number of result data files', 'number of result delete files', 'number of row deletes applied', 'number of scanned data manifests', 'number of scanned delete manifests', 'number of skipped data files', 'number of skipped data manifests', 'number of skipped delete files', 'number of skipped delete manifest', 'total data file size (bytes)', 'total data manifests', 'total delete file size (bytes)', 'total delete manifests', 'total planning duration (ms)']
+measured many_small_files
+measured month_unsorted
+measured month_sorted_zstd
+measured month_sorted_snappy
+measured month_sorted_gzip
+measured day_sorted_zstd
+measured month_category_sorted_zstd
+## 1. File layout: one month, written seven ways
+
+| Layout | Write (s) | Files | Size (MB) | Avg file (MB) |
+|---|---|---|---|---|
+| many_small_files | 72 | 1,000 | 104.4 | 0.1 |
+| month_unsorted | 30 | 4 | 62.6 | 15.7 |
+| month_sorted_zstd | 27 | 4 | 62.8 | 15.7 |
+| month_sorted_snappy | 37 | 4 | 93.2 | 23.3 |
+| month_sorted_gzip | 49 | 4 | 62.7 | 15.7 |
+| day_sorted_zstd | 31 | 30 | 61.3 | 2.0 |
+| month_category_sorted_zstd | 30 | 6 | 63.3 | 10.5 |
+
+Query: promo window
+
+| Layout | Seconds (median) | MB scanned | Files read | Files skipped | Tasks |
+|---|---|---|---|---|---|
+| many_small_files | 8.24 | 104.4 | 1,000 | 0 | 251 |
+| month_unsorted | 0.64 | 62.6 | 4 | 0 | 5 |
+| month_sorted_zstd | 0.41 | 62.8 | 4 | 0 | 5 |
+| month_sorted_snappy | 1.16 | 93.2 | 4 | 0 | 5 |
+| month_sorted_gzip | 0.62 | 62.7 | 4 | 0 | 5 |
+| day_sorted_zstd | 0.28 | 2.6 | 1 | 29 | 2 |
+| month_category_sorted_zstd | 0.41 | 63.3 | 6 | 0 | 5 |
+
+Query: day x category
+
+| Layout | Seconds (median) | MB scanned | Files read | Files skipped | Tasks |
+|---|---|---|---|---|---|
+| many_small_files | 11.53 | 104.4 | 1,000 | 0 | 254 |
+| month_unsorted | 1.83 | 62.6 | 4 | 0 | 5 |
+| month_sorted_zstd | 1.54 | 62.8 | 4 | 0 | 5 |
+| month_sorted_snappy | 2.29 | 93.2 | 4 | 0 | 5 |
+| month_sorted_gzip | 2.55 | 62.7 | 4 | 0 | 5 |
+| day_sorted_zstd | 1.66 | 61.3 | 30 | 0 | 9 |
+| month_category_sorted_zstd | 1.58 | 63.3 | 6 | 0 | 5 |
+
+Query: last day
+
+| Layout | Seconds (median) | MB scanned | Files read | Files skipped | Tasks |
+|---|---|---|---|---|---|
+| many_small_files | 6.09 | 104.4 | 1,000 | 0 | 251 |
+| month_unsorted | 0.56 | 62.6 | 4 | 0 | 5 |
+| month_sorted_zstd | 0.37 | 62.8 | 4 | 0 | 5 |
+| month_sorted_snappy | 0.78 | 93.2 | 4 | 0 | 5 |
+| month_sorted_gzip | 1.22 | 62.7 | 4 | 0 | 5 |
+| day_sorted_zstd | 0.25 | 1.6 | 1 | 29 | 2 |
+| month_category_sorted_zstd | 0.43 | 63.3 | 6 | 0 | 5 |
+
+26/12/17 14:27:47 WARN Spark3Util: Failed to load catalog: layout_lab
+org.apache.spark.sql.connector.catalog.CatalogNotFoundException: [CATALOG_NOT_FOUND] The catalog `layout_lab` not found. Consider to set the SQL config "spark.sql.catalog.layout_lab" to a catalog plugin. SQLSTATE: 42P08
+	at org.apache.spark.sql.errors.QueryExecutionErrors$.catalogNotFoundError(QueryExecutionErrors.scala:1866)
+	at org.apache.spark.sql.connector.catalog.Catalogs$.load(Catalogs.scala:57)
+	at org.apache.spark.sql.connector.catalog.CatalogManager.$anonfun$catalog$1(CatalogManager.scala:56)
+	at scala.collection.mutable.HashMap.getOrElseUpdate(HashMap.scala:469)
+	at org.apache.spark.sql.connector.catalog.CatalogManager.catalog(CatalogManager.scala:56)
+	at org.apache.iceberg.spark.Spark3Util.lambda$catalogAndIdentifier$4(Spark3Util.java:836)
+	at org.apache.iceberg.spark.SparkUtil.catalogAndIdentifier(SparkUtil.java:122)
+	at org.apache.iceberg.spark.Spark3Util.catalogAndIdentifier(Spark3Util.java:832)
+	at org.apache.iceberg.spark.Spark3Util.catalogAndIdentifier(Spark3Util.java:787)
+	at org.apache.iceberg.spark.Spark3Util.catalogAndIdentifier(Spark3Util.java:799)
+	at org.apache.iceberg.spark.procedures.ProcedureInput.catalogAndIdent(ProcedureInput.java:243)
+	at org.apache.iceberg.spark.procedures.ProcedureInput.ident(ProcedureInput.java:215)
+	at org.apache.iceberg.spark.procedures.RewriteDataFilesProcedure.call(RewriteDataFilesProcedure.java:116)
+	at org.apache.spark.sql.catalyst.analysis.InvokeProcedures.org$apache$spark$sql$catalyst$analysis$InvokeProcedures$$invoke(InvokeProcedures.scala:48)
+	at org.apache.spark.sql.catalyst.analysis.InvokeProcedures$$anonfun$apply$1.applyOrElse(InvokeProcedures.scala:40)
+	at org.apache.spark.sql.catalyst.analysis.InvokeProcedures$$anonfun$apply$1.applyOrElse(InvokeProcedures.scala:36)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.$anonfun$resolveOperatorsDownWithPruning$2(AnalysisHelper.scala:200)
+	at org.apache.spark.sql.catalyst.trees.CurrentOrigin$.withOrigin(origin.scala:107)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.$anonfun$resolveOperatorsDownWithPruning$1(AnalysisHelper.scala:200)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper$.allowInvokingTransformsInAnalyzer(AnalysisHelper.scala:416)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsDownWithPruning(AnalysisHelper.scala:198)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsDownWithPruning$(AnalysisHelper.scala:194)
+	at org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.resolveOperatorsDownWithPruning(LogicalPlan.scala:37)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsWithPruning(AnalysisHelper.scala:100)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsWithPruning$(AnalysisHelper.scala:97)
+	at org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.resolveOperatorsWithPruning(LogicalPlan.scala:37)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperators(AnalysisHelper.scala:77)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperators$(AnalysisHelper.scala:76)
+	at org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.resolveOperators(LogicalPlan.scala:37)
+	at org.apache.spark.sql.catalyst.analysis.InvokeProcedures.apply(InvokeProcedures.scala:36)
+	at org.apache.spark.sql.catalyst.analysis.InvokeProcedures.apply(InvokeProcedures.scala:34)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$execute$2(RuleExecutor.scala:248)
+	at scala.collection.LinearSeqOps.foldLeft(LinearSeq.scala:183)
+	at scala.collection.LinearSeqOps.foldLeft$(LinearSeq.scala:179)
+	at scala.collection.immutable.List.foldLeft(List.scala:79)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$execute$1(RuleExecutor.scala:245)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$execute$1$adapted(RuleExecutor.scala:237)
+	at scala.collection.immutable.List.foreach(List.scala:323)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.execute(RuleExecutor.scala:237)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.org$apache$spark$sql$catalyst$analysis$Analyzer$$executeSameContext(Analyzer.scala:343)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.$anonfun$execute$1(Analyzer.scala:339)
+	at org.apache.spark.sql.catalyst.analysis.AnalysisContext$.withNewAnalysisContext(Analyzer.scala:224)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.execute(Analyzer.scala:339)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.execute(Analyzer.scala:289)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$executeAndTrack$1(RuleExecutor.scala:207)
+	at org.apache.spark.sql.catalyst.QueryPlanningTracker$.withTracker(QueryPlanningTracker.scala:89)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.executeAndTrack(RuleExecutor.scala:207)
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.resolveInFixedPoint(HybridAnalyzer.scala:236)
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.$anonfun$apply$1(HybridAnalyzer.scala:91)
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.withTrackedAnalyzerBridgeState(HybridAnalyzer.scala:122)
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.apply(HybridAnalyzer.scala:84)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.$anonfun$executeAndCheck$1(Analyzer.scala:322)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper$.markInAnalyzer(AnalysisHelper.scala:423)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.executeAndCheck(Analyzer.scala:322)
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$lazyAnalyzed$2(QueryExecution.scala:139)
+	at org.apache.spark.sql.catalyst.QueryPlanningTracker.measurePhase(QueryPlanningTracker.scala:148)
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$executePhase$2(QueryExecution.scala:330)
+	at org.apache.spark.sql.execution.QueryExecution$.withInternalError(QueryExecution.scala:717)
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$executePhase$1(QueryExecution.scala:330)
+	at org.apache.spark.sql.SparkSession.withActive(SparkSession.scala:804)
+	at org.apache.spark.sql.execution.QueryExecution.executePhase(QueryExecution.scala:329)
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$lazyAnalyzed$1(QueryExecution.scala:139)
+	at scala.util.Try$.apply(Try.scala:217)
+	at org.apache.spark.util.Utils$.doTryWithCallerStacktrace(Utils.scala:1392)
+	at org.apache.spark.util.LazyTry.tryT$lzycompute(LazyTry.scala:46)
+	at org.apache.spark.util.LazyTry.tryT(LazyTry.scala:46)
+	at org.apache.spark.util.LazyTry.get(LazyTry.scala:58)
+	at org.apache.spark.sql.execution.QueryExecution.analyzed(QueryExecution.scala:150)
+	at org.apache.spark.sql.execution.QueryExecution.assertAnalyzed(QueryExecution.scala:90)
+	at org.apache.spark.sql.classic.Dataset$.$anonfun$ofRows$5(Dataset.scala:138)
+	at org.apache.spark.sql.SparkSession.withActive(SparkSession.scala:804)
+	at org.apache.spark.sql.classic.Dataset$.ofRows(Dataset.scala:135)
+	at org.apache.spark.sql.classic.SparkSession.$anonfun$sql$1(SparkSession.scala:532)
+	at org.apache.spark.sql.SparkSession.withActive(SparkSession.scala:804)
+	at org.apache.spark.sql.classic.SparkSession.sql(SparkSession.scala:502)
+	at org.apache.spark.sql.classic.SparkSession.sql(SparkSession.scala:537)
+	at jdk.internal.reflect.GeneratedMethodAccessor208.invoke(Unknown Source)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:52)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at py4j.reflection.MethodInvoker.invoke(MethodInvoker.java:244)
+	at py4j.reflection.ReflectionEngine.invoke(ReflectionEngine.java:374)
+	at py4j.Gateway.invoke(Gateway.java:282)
+	at py4j.commands.AbstractCommand.invokeMethod(AbstractCommand.java:132)
+	at py4j.commands.CallCommand.execute(CallCommand.java:79)
+	at py4j.ClientServerConnection.waitForCommands(ClientServerConnection.java:184)
+	at py4j.ClientServerConnection.run(ClientServerConnection.java:108)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+26/12/17 14:28:51 WARN Spark3Util: Failed to load catalog: layout_lab
+org.apache.spark.sql.connector.catalog.CatalogNotFoundException: [CATALOG_NOT_FOUND] The catalog `layout_lab` not found. Consider to set the SQL config "spark.sql.catalog.layout_lab" to a catalog plugin. SQLSTATE: 42P08
+	at org.apache.spark.sql.errors.QueryExecutionErrors$.catalogNotFoundError(QueryExecutionErrors.scala:1866)
+	at org.apache.spark.sql.connector.catalog.Catalogs$.load(Catalogs.scala:57)
+	at org.apache.spark.sql.connector.catalog.CatalogManager.$anonfun$catalog$1(CatalogManager.scala:56)
+	at scala.collection.mutable.HashMap.getOrElseUpdate(HashMap.scala:469)
+	at org.apache.spark.sql.connector.catalog.CatalogManager.catalog(CatalogManager.scala:56)
+	at org.apache.iceberg.spark.Spark3Util.lambda$catalogAndIdentifier$4(Spark3Util.java:836)
+	at org.apache.iceberg.spark.SparkUtil.catalogAndIdentifier(SparkUtil.java:122)
+	at org.apache.iceberg.spark.Spark3Util.catalogAndIdentifier(Spark3Util.java:832)
+	at org.apache.iceberg.spark.Spark3Util.catalogAndIdentifier(Spark3Util.java:787)
+	at org.apache.iceberg.spark.Spark3Util.catalogAndIdentifier(Spark3Util.java:799)
+	at org.apache.iceberg.spark.procedures.ProcedureInput.catalogAndIdent(ProcedureInput.java:243)
+	at org.apache.iceberg.spark.procedures.ProcedureInput.ident(ProcedureInput.java:215)
+	at org.apache.iceberg.spark.procedures.ExpireSnapshotsProcedure.call(ExpireSnapshotsProcedure.java:122)
+	at org.apache.spark.sql.catalyst.analysis.InvokeProcedures.org$apache$spark$sql$catalyst$analysis$InvokeProcedures$$invoke(InvokeProcedures.scala:48)
+	at org.apache.spark.sql.catalyst.analysis.InvokeProcedures$$anonfun$apply$1.applyOrElse(InvokeProcedures.scala:40)
+	at org.apache.spark.sql.catalyst.analysis.InvokeProcedures$$anonfun$apply$1.applyOrElse(InvokeProcedures.scala:36)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.$anonfun$resolveOperatorsDownWithPruning$2(AnalysisHelper.scala:200)
+	at org.apache.spark.sql.catalyst.trees.CurrentOrigin$.withOrigin(origin.scala:107)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.$anonfun$resolveOperatorsDownWithPruning$1(AnalysisHelper.scala:200)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper$.allowInvokingTransformsInAnalyzer(AnalysisHelper.scala:416)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsDownWithPruning(AnalysisHelper.scala:198)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsDownWithPruning$(AnalysisHelper.scala:194)
+	at org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.resolveOperatorsDownWithPruning(LogicalPlan.scala:37)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsWithPruning(AnalysisHelper.scala:100)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsWithPruning$(AnalysisHelper.scala:97)
+	at org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.resolveOperatorsWithPruning(LogicalPlan.scala:37)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperators(AnalysisHelper.scala:77)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperators$(AnalysisHelper.scala:76)
+	at org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.resolveOperators(LogicalPlan.scala:37)
+	at org.apache.spark.sql.catalyst.analysis.InvokeProcedures.apply(InvokeProcedures.scala:36)
+	at org.apache.spark.sql.catalyst.analysis.InvokeProcedures.apply(InvokeProcedures.scala:34)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$execute$2(RuleExecutor.scala:248)
+	at scala.collection.LinearSeqOps.foldLeft(LinearSeq.scala:183)
+	at scala.collection.LinearSeqOps.foldLeft$(LinearSeq.scala:179)
+	at scala.collection.immutable.List.foldLeft(List.scala:79)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$execute$1(RuleExecutor.scala:245)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$execute$1$adapted(RuleExecutor.scala:237)
+	at scala.collection.immutable.List.foreach(List.scala:323)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.execute(RuleExecutor.scala:237)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.org$apache$spark$sql$catalyst$analysis$Analyzer$$executeSameContext(Analyzer.scala:343)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.$anonfun$execute$1(Analyzer.scala:339)
+	at org.apache.spark.sql.catalyst.analysis.AnalysisContext$.withNewAnalysisContext(Analyzer.scala:224)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.execute(Analyzer.scala:339)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.execute(Analyzer.scala:289)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$executeAndTrack$1(RuleExecutor.scala:207)
+	at org.apache.spark.sql.catalyst.QueryPlanningTracker$.withTracker(QueryPlanningTracker.scala:89)
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.executeAndTrack(RuleExecutor.scala:207)
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.resolveInFixedPoint(HybridAnalyzer.scala:236)
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.$anonfun$apply$1(HybridAnalyzer.scala:91)
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.withTrackedAnalyzerBridgeState(HybridAnalyzer.scala:122)
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.apply(HybridAnalyzer.scala:84)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.$anonfun$executeAndCheck$1(Analyzer.scala:322)
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper$.markInAnalyzer(AnalysisHelper.scala:423)
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.executeAndCheck(Analyzer.scala:322)
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$lazyAnalyzed$2(QueryExecution.scala:139)
+	at org.apache.spark.sql.catalyst.QueryPlanningTracker.measurePhase(QueryPlanningTracker.scala:148)
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$executePhase$2(QueryExecution.scala:330)
+	at org.apache.spark.sql.execution.QueryExecution$.withInternalError(QueryExecution.scala:717)
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$executePhase$1(QueryExecution.scala:330)
+	at org.apache.spark.sql.SparkSession.withActive(SparkSession.scala:804)
+	at org.apache.spark.sql.execution.QueryExecution.executePhase(QueryExecution.scala:329)
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$lazyAnalyzed$1(QueryExecution.scala:139)
+	at scala.util.Try$.apply(Try.scala:217)
+	at org.apache.spark.util.Utils$.doTryWithCallerStacktrace(Utils.scala:1392)
+	at org.apache.spark.util.LazyTry.tryT$lzycompute(LazyTry.scala:46)
+	at org.apache.spark.util.LazyTry.tryT(LazyTry.scala:46)
+	at org.apache.spark.util.LazyTry.get(LazyTry.scala:58)
+	at org.apache.spark.sql.execution.QueryExecution.analyzed(QueryExecution.scala:150)
+	at org.apache.spark.sql.execution.QueryExecution.assertAnalyzed(QueryExecution.scala:90)
+	at org.apache.spark.sql.classic.Dataset$.$anonfun$ofRows$5(Dataset.scala:138)
+	at org.apache.spark.sql.SparkSession.withActive(SparkSession.scala:804)
+	at org.apache.spark.sql.classic.Dataset$.ofRows(Dataset.scala:135)
+	at org.apache.spark.sql.classic.SparkSession.$anonfun$sql$1(SparkSession.scala:532)
+	at org.apache.spark.sql.SparkSession.withActive(SparkSession.scala:804)
+	at org.apache.spark.sql.classic.SparkSession.sql(SparkSession.scala:502)
+	at org.apache.spark.sql.classic.SparkSession.sql(SparkSession.scala:537)
+	at jdk.internal.reflect.GeneratedMethodAccessor208.invoke(Unknown Source)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:52)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at py4j.reflection.MethodInvoker.invoke(MethodInvoker.java:244)
+	at py4j.reflection.ReflectionEngine.invoke(ReflectionEngine.java:374)
+	at py4j.Gateway.invoke(Gateway.java:282)
+	at py4j.commands.AbstractCommand.invokeMethod(AbstractCommand.java:132)
+	at py4j.commands.CallCommand.execute(CallCommand.java:79)
+	at py4j.ClientServerConnection.waitForCommands(ClientServerConnection.java:184)
+	at py4j.ClientServerConnection.run(ClientServerConnection.java:108)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+## 2. Table maintenance on the many-small-files layout
+
+|  | Files | Size (MB) | promo window (s) | day x category (s) |
+|---|---|---|---|---|
+| before compaction | 1,000 | 104.4 | 4.09 | 8.04 |
+| after compaction | 1 | 96.9 | 0.67 | 2.63 |
+
+rewrite_data_files: 1,000 files rewritten into 1.
+expire_snapshots: 3 snapshots before, keeping the newest; 1,000 data files deleted from disk with the expired snapshot.
+
+## 3. Shuffle settings: Adwoa's last-90-days question on the full events table
+
+| Settings | Seconds (median) | MB scanned | Files read | Tasks |
+|---|---|---|---|---|
+| adaptive off, 200 shuffle partitions (before) | 5.36 | 223.8 | 33 | 217 |
+| adaptive on, 200 shuffle partitions (Spark default) | 4.53 | 223.8 | 33 | 18 |
+| adaptive off, 8 shuffle partitions | 3.58 | 223.8 | 33 | 18 |
+| adaptive on, 8 shuffle partitions | 3.54 | 223.8 | 33 | 11 |
+
+
+report saved to /home/jovyan/work/evidence/tuning/layout_and_shuffle.txt
+exit code 0

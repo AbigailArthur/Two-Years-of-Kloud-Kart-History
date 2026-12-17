@@ -85,8 +85,11 @@ columns let a query skip months.
 | `jobs/kloudkart/maintenance.py` | Compaction, snapshot expiry, orphan files |
 | `jobs/kloudkart/runlog.py`, `settings.py` | The run log; the Spark session |
 | `jobs/check_sources.py`, `jobs/profile_sources.py`, `scripts/audit_source_exports.py` | The checks behind `data_findings.md` |
-| `benchmarks/` | The single-machine measurements (Adwoa's script and DuckDB) in the 2 GB laptop container |
+| `benchmarks/` | The single-machine measurements (Adwoa's script and DuckDB) in the 2 GB laptop container; `layout_and_shuffle.py`, the file-layout and shuffle-setting experiments |
 | `checks/verify_lake.sql` | One check of the whole lake after any run |
+| `checks/adwoa_last_90_days.sql` | Adwoa's 90-day question asked of the detailed tables and of `daily_category` |
+| `drills/changed_export.py` | Makes an export with one column changed, for rehearsing drill 2 |
+| `run.py` | Rebuild, checks and maintenance in one command, one job at a time |
 
 ## Rules this project keeps
 

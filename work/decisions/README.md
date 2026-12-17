@@ -4,8 +4,9 @@ Each judgement call in this project is recorded as an Architecture Decision
 Record (ADR): what was decided, why, what else was considered, and what it
 would cost if the decision turned out to be wrong.
 
-No shared ADR template was supplied with the lab resources, so every record
-here uses the template below.
+The brief refers to shared templates in `Resources/templates.md`; that file
+was not among the resources provided (only `README.md`), so every record here
+uses the template below.
 
 ## Index
 

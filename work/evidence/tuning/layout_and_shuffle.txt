@@ -1,0 +1,73 @@
+# File layout and shuffle settings, measured (2026-12-17 14:19 UTC)
+
+Spark 4.1.2, local mode in the pinned container (4 CPUs, 6 GB), driver 3 GB.
+Month copied: 2025-11 from lake.kloudkart.events: 4,670,547 events. Promotion window: FS2511A, 2025-11-16 19:00:00 to 2025-11-16 21:00:00. Last day: 2025-11-30.
+Each query: median of 3 runs. MB scanned and files read or skipped: Iceberg's scan metrics on the first run's plan; tasks: Spark UI stage metrics.
+
+## 1. File layout: one month, written seven ways
+
+| Layout | Write (s) | Files | Size (MB) | Avg file (MB) |
+|---|---|---|---|---|
+| many_small_files | 72 | 1,000 | 104.4 | 0.1 |
+| month_unsorted | 30 | 4 | 62.6 | 15.7 |
+| month_sorted_zstd | 27 | 4 | 62.8 | 15.7 |
+| month_sorted_snappy | 37 | 4 | 93.2 | 23.3 |
+| month_sorted_gzip | 49 | 4 | 62.7 | 15.7 |
+| day_sorted_zstd | 31 | 30 | 61.3 | 2.0 |
+| month_category_sorted_zstd | 30 | 6 | 63.3 | 10.5 |
+
+Query: promo window
+
+| Layout | Seconds (median) | MB scanned | Files read | Files skipped | Tasks |
+|---|---|---|---|---|---|
+| many_small_files | 8.24 | 104.4 | 1,000 | 0 | 251 |
+| month_unsorted | 0.64 | 62.6 | 4 | 0 | 5 |
+| month_sorted_zstd | 0.41 | 62.8 | 4 | 0 | 5 |
+| month_sorted_snappy | 1.16 | 93.2 | 4 | 0 | 5 |
+| month_sorted_gzip | 0.62 | 62.7 | 4 | 0 | 5 |
+| day_sorted_zstd | 0.28 | 2.6 | 1 | 29 | 2 |
+| month_category_sorted_zstd | 0.41 | 63.3 | 6 | 0 | 5 |
+
+Query: day x category
+
+| Layout | Seconds (median) | MB scanned | Files read | Files skipped | Tasks |
+|---|---|---|---|---|---|
+| many_small_files | 11.53 | 104.4 | 1,000 | 0 | 254 |
+| month_unsorted | 1.83 | 62.6 | 4 | 0 | 5 |
+| month_sorted_zstd | 1.54 | 62.8 | 4 | 0 | 5 |
+| month_sorted_snappy | 2.29 | 93.2 | 4 | 0 | 5 |
+| month_sorted_gzip | 2.55 | 62.7 | 4 | 0 | 5 |
+| day_sorted_zstd | 1.66 | 61.3 | 30 | 0 | 9 |
+| month_category_sorted_zstd | 1.58 | 63.3 | 6 | 0 | 5 |
+
+Query: last day
+
+| Layout | Seconds (median) | MB scanned | Files read | Files skipped | Tasks |
+|---|---|---|---|---|---|
+| many_small_files | 6.09 | 104.4 | 1,000 | 0 | 251 |
+| month_unsorted | 0.56 | 62.6 | 4 | 0 | 5 |
+| month_sorted_zstd | 0.37 | 62.8 | 4 | 0 | 5 |
+| month_sorted_snappy | 0.78 | 93.2 | 4 | 0 | 5 |
+| month_sorted_gzip | 1.22 | 62.7 | 4 | 0 | 5 |
+| day_sorted_zstd | 0.25 | 1.6 | 1 | 29 | 2 |
+| month_category_sorted_zstd | 0.43 | 63.3 | 6 | 0 | 5 |
+
+## 2. Table maintenance on the many-small-files layout
+
+|  | Files | Size (MB) | promo window (s) | day x category (s) |
+|---|---|---|---|---|
+| before compaction | 1,000 | 104.4 | 4.09 | 8.04 |
+| after compaction | 1 | 96.9 | 0.67 | 2.63 |
+
+rewrite_data_files: 1,000 files rewritten into 1.
+expire_snapshots: 3 snapshots before, keeping the newest; 1,000 data files deleted from disk with the expired snapshot.
+
+## 3. Shuffle settings: Adwoa's last-90-days question on the full events table
+
+| Settings | Seconds (median) | MB scanned | Files read | Tasks |
+|---|---|---|---|---|
+| adaptive off, 200 shuffle partitions (before) | 5.36 | 223.8 | 33 | 217 |
+| adaptive on, 200 shuffle partitions (Spark default) | 4.53 | 223.8 | 33 | 18 |
+| adaptive off, 8 shuffle partitions | 3.58 | 223.8 | 33 | 18 |
+| adaptive on, 8 shuffle partitions | 3.54 | 223.8 | 33 | 11 |
+
