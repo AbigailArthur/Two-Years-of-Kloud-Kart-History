@@ -35,6 +35,11 @@ one command from the repository root: `python work/run.py` (`--month 2026-09`
 for one month). It runs one job at a time, in the background, saves every log in
 `evidence/pipeline_runs/`, and on a failure names the runbook section to follow.
 
+Or run the whole sequence (rebuild, `checks/verify_lake.sql`, maintenance) with
+one command from the repository root: `python work/run.py` (`--month 2026-09`
+for one month). It runs one job at a time, in the background, saves every log in
+`evidence/pipeline_runs/`, and on a failure names the runbook section to follow.
+
 (`$COHORT` is written without quotes: Windows PowerShell 5.1 strips the inner
 double quotes of the root README's version before Docker sees them.)
 
