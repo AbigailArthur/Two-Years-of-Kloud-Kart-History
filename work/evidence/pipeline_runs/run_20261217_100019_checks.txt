@@ -1,0 +1,31 @@
+order_lines	main	BRANCH
+order_lines	finance-corrections-before	TAG
+order_lines	finance-corrections-after	TAG
+promo_performance	main	BRANCH
+promo_performance	finance-corrections-before	TAG
+promo_performance	finance-corrections-after	TAG
+order_lines before	0.00
+order_lines after	347582.51
+promo net revenue before	2574131.01
+promo net revenue after	2267005.20
+events	duplicate_event	429495
+finance_corrections	duplicate_correction	2
+finance_corrections	order_line_not_found	5
+order_lines	superseded_by_later_export	220811
+3	1
+4	1
+5	3
+6	16
+7	23
+8	30
+contract	succeeded	113233678	NULL	NULL	clickstream_platform: 9199 files; clickstream_legacy: 30 files; orders_legacy: 9 files; orders_platform: 16 files
+order prices	succeeded	NULL	NULL	NULL	every order export's median price/list ratio within 0.5-2.0
+events	succeeded	5429284	5429284	0	
+order_lines	succeeded	256672	256672	0	
+finance_corrections	succeeded	1891	1884	7	amounts changed this run: 0; reasons filled in: 0; tag finance-corrections-before unchanged, tag finance-corrections-after unchanged
+promo_performance	succeeded	74	74	0	promotions whose net revenue Finance's corrections change: 1; promotions with fewer than 4 baseline days: 1
+daily_category	succeeded	5685956	150	0	150 day-and-category rows from 5,429,284 events and 256,672 order lines; months: 2026-09
+promo discount not recorded on app orders	1884
+events	1	229
+order_lines	1	96
+107493893	107493893
